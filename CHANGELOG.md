@@ -16,6 +16,9 @@
   x1 发端带内 226.5 → 227.2 fs,示例 04 的 1 kHz 残余 257.0 → 256.4 fs(原先其中 19.0 fs 是杂散),示例 06 本地 PLL 点 1.22 → 1.19;bundled 裕度在第四位以后。
 - vendored 的 `pllsim/colored.py`、`pllsim/jitter.py` 与 v0.9.7 逐字节相同,只把文件头的 pin 从 00e48a2 改到 9f9c967;CI vendor-drift 的 pll_simulator 检出同步,
   这样 vendor_check 与 `_to16g` 的重导核对用同一个检出。示例 04 的说明句改为杂散已低 53 dB。
+- CI 指纹:PR 上 checkout 的是 GitHub 合成的合并提交(第一父 = base),`fingerprint_walk` 的 `base..HEAD` 只有这一个不带标记的合并提交,
+  PR 自己提交里的 `(numbers-move` 读不到(本 PR 第一次跑就红在这里;`labeled` 事件也不会重跑)。`fingerprint_walk.py` 加 `--head`,CI 在 PR 上传 PR 的 head,
+  范围就是 PR 自己的提交,与 push 一致;新测试在临时仓库里造一个合成合并核对。
 
 ---
 

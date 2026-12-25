@@ -9,6 +9,8 @@
 - 指纹 1205 / 3597 动,判定全不变:x16 模块 / x5 残余 331.54 → 331.62 fs(杂散项 1.8 → 0.0015 fs),x1 发端带内 226.5 → 227.2 fs,示例 06 本地 PLL 点 1.22 → 1.19。
 - 被推翻:示例 04 说「本地 PLL 的杂散全过窄环」里那 19.0 fs —— 来自旧版 pllsim 没校准的 DTC 增益残差;校准后的环路杂散低 53 dB,bundled 配置的杂散项实际为零。
 - vendored pllsim 两个文件与 v0.9.7 逐字节相同,pin 一并移到 9f9c967,CI 只用一个 pll_simulator 检出(vendor_check + `_to16g --check`)。
+- CI 坑:PR 的 fingerprint 任务 checkout 合成合并提交,walk 的范围只剩这一个不带标记的提交 → 「1205 values moved and no commit … carries (numbers-move)」;
+  push 跑同一提交是绿的。此前 numbers-move 都直推 main 没碰到。修:walk 加 `--head`,PR 上传 PR head。
 - 下一步:合并后在 issue #4 回报。
 
 ## 2026-11-17 · 重新 pin Halo_Serdes@6516f1c(feat/halo-repin-6516f1c,0.17.3,不动数)

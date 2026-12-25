@@ -122,8 +122,9 @@ jobs:
   # one. The base and the head are fingerprinted on the same runner (bit-exact
   # means the same machine and library versions: a committed baseline would
   # differ in the last bits between machines) and compared. On a pull request
-  # the base is the PR's base commit and the escape hatch is the label
-  # `numbers-move`; on a push the base is the previous head of the branch (a
+  # the base is the PR's base commit and the escape hatch is "(numbers-move" in
+  # the PR's commits (since 0.18.0) or the label `numbers-move`; on a push the
+  # base is the previous head of the branch (a
   # first push or a force-push: the merge base with main) and the escape hatch
   # is "(numbers-move" in the message of any commit the push brings. Either
   # way the diff is kept as an artifact for the CHANGELOG to explain.
@@ -173,6 +174,9 @@ jobs:
         env:
           PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
           BASE: ${{ steps.base.outputs.sha }}
+          # on a PR the checkout is GitHub's synthetic merge (first parent = base):
+          # walk the PR's own commits, whose messages carry the markers (0.18.0)
+          RANGE_HEAD: ${{ github.event.pull_request.head.sha || 'HEAD' }}
         run: |
           python tools/fingerprint.py compare base.json head.json > diff.txt || true
           cat diff.txt
@@ -182,7 +186,7 @@ jobs:
           # named and fails. Until 0.13.10 one marked commit waived the whole
           # push (fourth health check). The marker is "(numbers-move" followed
           # by ")", ":" or "," in a commit message, or the PR label.
-          python tools/fingerprint_walk.py --base "$BASE" --base-json base.json --head-json head.json --labels "$PR_LABELS"
+          python tools/fingerprint_walk.py --base "$BASE" --head "$RANGE_HEAD" --base-json base.json --head-json head.json --labels "$PR_LABELS"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
