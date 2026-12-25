@@ -24,7 +24,7 @@ standard_32g_x16_module: nominal PASS, worst lane 2 margin +0.175 (smallest eye 
   xtalk_second_db          model       -42       -45 -> PASS +0.177        -39 -> PASS +0.171
   data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.190    2.4e-13 -> PASS +0.158
   tree_rj_s               config     1e-13     8e-14 -> PASS +0.179    1.2e-13 -> PASS +0.171
-  data_path_wander_s      config     2e-13   1.6e-13 -> PASS +0.181    2.4e-13 -> PASS +0.169
+  data_path_wander_s      config     2e-13   1.6e-13 -> PASS +0.180    2.4e-13 -> PASS +0.169
   clock_path_wander_s     config     2e-13   1.6e-13 -> PASS +0.178    2.4e-13 -> PASS +0.172
   pll_shift_db             model         0        -3 -> PASS +0.191          3 -> PASS +0.146
   local_pll_shift_db       model         0        -3 -> PASS +0.179          3 -> PASS +0.168
@@ -75,7 +75,7 @@ standard_32g_x5_coupled: nominal FAIL, worst lane 2 margin -0.010 (smallest eye 
   trace_pitch_um            spec       115        92 -> FAIL -0.148        138 -> PASS +0.043  yes
   data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.004    2.4e-13 -> FAIL -0.027  yes
   tree_rj_s               config     1e-13     8e-14 -> FAIL -0.007    1.2e-13 -> FAIL -0.015
-  data_path_wander_s      config     2e-13   1.6e-13 -> FAIL -0.005    2.4e-13 -> FAIL -0.016
+  data_path_wander_s      config     2e-13   1.6e-13 -> FAIL -0.005    2.4e-13 -> FAIL -0.017
   clock_path_wander_s     config     2e-13   1.6e-13 -> FAIL -0.008    2.4e-13 -> FAIL -0.013
   pll_shift_db             model         0        -3 -> PASS +0.005          3 -> FAIL -0.039  yes
   local_pll_shift_db       model         0        -3 -> FAIL -0.007          3 -> FAIL -0.018

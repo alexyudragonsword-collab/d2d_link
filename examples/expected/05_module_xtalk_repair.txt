@@ -2,12 +2,12 @@
 standard package x16, 20 mm, lane 5 dead, width degradation
   8/16 lanes active, repair width_degrade, failed [5]; link PASS
   logical physical skew [ps] residual [UI] aggressors xtalk [mV]  eye height [mV] eye width [UI]  log10 BER
-        0        8     -1.08        0.0000          2       0.43            247.7          0.785     -451.5
-        1        9     -1.15        0.0000          3       0.60            247.2          0.775     -445.5
+        0        8     -1.08        0.0000          2       0.43            247.7          0.785     -451.4
+        1        9     -1.15        0.0000          3       0.60            247.2          0.775     -445.4
         2       10     -2.71        0.0000          4       0.67            246.9          0.764     -441.9
         3       11     -3.17        0.0000          4       0.62            247.3          0.772     -443.2
         4       12     -5.45        0.0000          4       1.12            246.3          0.768     -430.6
-        5       13      0.22        0.0000          4       0.50            247.6          0.785     -448.6
+        5       13      0.22        0.0000          4       0.50            247.6          0.785     -448.5
         6       14     -0.52        0.0000          3       0.67            247.2          0.772     -445.1
         7       15     -1.52        0.0000          2       0.53            247.6          0.780     -449.8
   worst lane 2: eye 246.9 mV / 0.764 UI vs targets 40 mV / 0.65 UI (source: spec); min eye height over lanes 246.3 mV

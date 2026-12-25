@@ -1,38 +1,38 @@
-Tx PLL bench_markulic16_sspll_40m_10p24g_to16g.yaml: 226.5 fs in band; local PLL bench_wu19_spll_frac_52m_6p253g_to16g.yaml: 119.9 fs; loop natural frequency 1 MHz (-3 dB 2.48 MHz), damping 1
-loop -> 0 (1 kHz), ideal tree, no path noise: residual 257.0 fs = sqrt(226.5^2 + 119.9^2 + spurs 19.0^2) = 257.0 fs (two independent clocks; the local PLL's spurs pass a loop this narrow)
+Tx PLL bench_markulic16_sspll_40m_10p24g_to16g.yaml: 227.2 fs in band; local PLL bench_wu19_spll_frac_52m_6p253g_to16g.yaml: 119.0 fs; loop natural frequency 1 MHz (-3 dB 2.48 MHz), damping 1
+loop -> 0 (1 kHz), ideal tree, no path noise: residual 256.4 fs = sqrt(227.2^2 + 119.0^2 + spurs 0.0^2) = 256.4 fs (two independent clocks; a loop this narrow passes the local PLL's spurs, which since the v0.9.7 profiles (0.18.0) are 53 dB lower)
 loop -> inf (10 THz): residual 0.000 fs
 
 loop bandwidth sweep, the module's clock path (tree, path noise, wander, 2 MHz tracker with 4 UI latency and 0.0156 UI steps):
 loop bw [Hz]  Tx leak [fs]  local [fs]  wander [fs]  total [fs]  eye width [UI]  eye height [mV]
-       1e+04         184.9        90.2        120.3       326.9           0.804            248.4
-       3e+04         184.9        90.2        120.4       326.9           0.804            248.4
-       1e+05         184.7        90.1        121.3       327.1           0.804            248.4
-       3e+05         183.4        89.6        126.4       328.1           0.804            248.4
-       1e+06         176.4        87.6        145.3       331.5           0.802            248.4
-       3e+06         165.3        85.1        165.3       334.6           0.801            248.3
-       1e+07         159.0        83.8        172.3       334.8           0.801            248.3
-       3e+07         157.9        83.3        171.7       334.1           0.801            248.3
+       1e+04         185.3        90.0        120.3       327.0           0.804            248.4
+       3e+04         185.3        90.0        120.4       327.0           0.804            248.4
+       1e+05         185.1        89.9        121.3       327.2           0.804            248.4
+       3e+05         183.7        89.3        126.4       328.2           0.804            248.4
+       1e+06         176.7        87.4        145.3       331.6           0.802            248.4
+       3e+06         165.2        85.1        165.3       334.5           0.801            248.3
+       1e+07         158.8        83.7        172.3       334.7           0.801            248.3
+       3e+07         157.8        83.3        171.7       334.1           0.801            248.3
        1e+08         158.9        82.7        170.7       335.0           0.801            248.3
        3e+08         163.1        81.3        170.4       339.3           0.799            248.3
        1e+09         176.4        76.4        170.2       353.4           0.792            248.1
 
 the trade-off: 300 fs of white jitter on the clock path before the local PLL, ideal tree, no wander:
 loop bw [Hz]  Tx leak [fs]  local [fs]  clock path [fs]  total [fs]
-       1e+04         226.4       119.9              0.2       256.9
-       1e+05         223.1       115.4              1.3       251.3
-       1e+06         189.2        97.9              4.7       213.1
-       1e+07         158.7        91.1             14.8       183.6
+       1e+04         227.1       118.9              0.2       256.3
+       1e+05         223.7       114.6              1.3       251.3
+       1e+06         189.7        97.6              4.7       213.4
+       1e+07         158.5        91.1             14.8       183.4
        1e+08         155.4        90.2             46.8       185.7
        1e+09         145.1        84.3            143.8       221.0
        1e+10          68.4        39.8            323.1       332.7
-optimum near 2.5e+07 Hz: 182.9 fs (vs 256.9 fs at 1e+04 Hz, where the Tx PLL leaks, and 332.7 fs at 1e+10 Hz, where the clock path passes)
+optimum near 2.5e+07 Hz: 182.8 fs (vs 256.3 fs at 1e+04 Hz, where the Tx PLL leaks, and 332.7 fs at 1e+10 Hz, where the clock path passes)
 
 per-lane tracker: latency and phase-interpolator step at 2 MHz (module clocking, 200 fs wander per path):
 latency [UI] PI step [UI]  linear [fs]  +quantisation [fs]  eye width [UI]
            0       0.0000        331.4               331.4           0.811
-           4       0.0000        331.5               331.5           0.811
-          32       0.0000        332.1               332.1           0.811
-           0       0.0156        331.4               360.1           0.802
-           4       0.0156        331.5               360.3           0.802
-           4       0.0625        331.5               654.1           0.759
+           4       0.0000        331.6               331.6           0.811
+          32       0.0000        332.2               332.2           0.811
+           0       0.0156        331.4               360.2           0.802
+           4       0.0156        331.6               360.3           0.802
+           4       0.0625        331.6               654.1           0.759
 wrote examples/output/04_local_pll_bandwidth.png

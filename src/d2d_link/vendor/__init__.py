@@ -31,7 +31,11 @@ What is here and why:
   (``integrate_pn``, ``sphi_from_ldbc``): the two primitives that turn a
   clock phase-noise profile file (pll_simulator's ``export/clock_profile.py``)
   into per-edge timing and into an integrated jitter. The forwarded clock
-  and the data both come from that profile (invariant #2).
+  and the data both come from that profile (invariant #2). Pinned at the
+  v0.9.7 tag (9f9c967) since 0.18.0; byte-identical to the earlier
+  00e48a2 copies, so only the headers moved. The four bundled clock
+  profiles are exported from the same tag, and CI's vendor-drift job
+  regenerates the two _to16g files from that one checkout.
 
 Everything else in d2d_link imports these only through ``d2d_link.vendor``
 so the seam stays in one place.
