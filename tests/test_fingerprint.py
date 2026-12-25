@@ -108,5 +108,39 @@ def test_fingerprint_walk_reads_a_pull_requests_own_commits(tmp_path):
     git("merge", "-q", "--no-ff", "-m", f"Merge {pr_head} into {base}", pr_head)    # what actions/checkout gives a PR
     merge = git("rev-parse", "HEAD")
     assert w.commits(base, "HEAD", cwd=tmp_path) == [merge]
-    assert not w.marked(merge, cwd=tmp_path)
+    assert w.marked(merge, cwd=tmp_path)            # since 0.18.1 a merge reads the commits it brings in (0.18.0: unmarked)
     assert w.commits(base, pr_head, cwd=tmp_path) == [pr_head] and w.marked(pr_head, cwd=tmp_path)
+
+
+def test_fingerprint_walk_trusts_the_markers_a_merge_commit_brings_in(tmp_path):
+    """Merging a PR onto main puts one merge commit on main's first-parent
+    line, titled after the PR; main's push run saw only that and went red on
+    PR #5's merge 84b4547 (0.18.1). A merge counts as marked when a commit it
+    brings in is, and not when none is."""
+    import importlib.util
+    import subprocess
+
+    from conftest import REPO
+
+    spec = importlib.util.spec_from_file_location("fingerprint_walk", REPO / "tools" / "fingerprint_walk.py")
+    w = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(w)
+
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    for branch, msg in (("feat/moves", "Re-export the profiles (numbers-move, issue #4)"), ("feat/quiet", "Fix a typo")):
+        git("checkout", "-q", "-b", branch, base)
+        git("commit", "-q", "--allow-empty", "-m", msg)
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--no-ff", "-m", "Merge pull request #5 from feat/moves", "feat/moves")
+    moved = git("rev-parse", "HEAD")
+    git("merge", "-q", "--no-ff", "-m", "Merge pull request #6 from feat/quiet", "feat/quiet")
+    quiet = git("rev-parse", "HEAD")
+    assert w.commits(base, "HEAD", cwd=tmp_path) == [moved, quiet]          # main's first-parent line: the merges
+    assert w.marked(moved, cwd=tmp_path) and not w.marked(quiet, cwd=tmp_path)
+    assert not w.marked(base, cwd=tmp_path)                                  # a plain commit: its own message only
