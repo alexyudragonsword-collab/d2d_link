@@ -25,6 +25,7 @@ python tools/run_examples.py --smoke
 
 ## 约定
 
+- 改动在 `feat/*` 分支上开 PR 合 main。动了指纹的提交信息带 `(numbers-move`(后接 `)`、`:` 或 `,`);这样的 PR 合并时,合并提交的标题也带上它(`tools/fingerprint_walk.py` 0.18.1 起也会读合并进来的提交,标题里再写一次是给读历史的人看)。
 - 代码注释、docstring、图表文字用英文;`README.md`、`docs/`、`CHANGELOG.md`、`ROADMAP.md`、`cairn/` 用中文。
 - 注释写为什么,不写是什么。
 - 新算法配闭式单测(解析 BER、退化情形、恒等式),涉及两个引擎的在 LTI + 高斯下要在 2× 内。

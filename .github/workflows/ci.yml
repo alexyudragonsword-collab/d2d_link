@@ -126,7 +126,8 @@ jobs:
   # the PR's commits (since 0.18.0) or the label `numbers-move`; on a push the
   # base is the previous head of the branch (a
   # first push or a force-push: the merge base with main) and the escape hatch
-  # is "(numbers-move" in the message of any commit the push brings. Either
+  # is "(numbers-move" in the message of any commit the push brings (a merge
+  # commit counts when a commit it merges in carries it, 0.18.1). Either
   # way the diff is kept as an artifact for the CHANGELOG to explain.
   fingerprint:
     runs-on: ubuntu-latest

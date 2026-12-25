@@ -4,6 +4,19 @@
 
 ---
 
+## [0.18.1] — 2026-12-25 — 指纹检查认得合并进来的 PR
+
+- PR #5 合并后,main 上合并提交 84b4547 的 push 跑在指纹检查上红了:「1205 values moved and no commit in the range carries (numbers-move)」。
+  main 的第一父链上只有这个合并提交,默认标题是「Merge pull request #5 …」,不带标记;带标记的 d863d62 在它的第二父那边,检查看不到。重跑也不会变绿。
+- `tools/fingerprint_walk.py::marked`:合并提交自己不带标记时,读它合并进来的提交(`sha^1..sha^2`),有一个带标记就算带。
+  可以这样信 PR 的标记,是因为 PR 的那次 CI 已经用 `--head` 逐个提交走过,不带标记却动了数的提交在那里就红。
+  用 84b4547 的真实历史模拟 main 的 push 检查:「1205 values moved; every commit in the range carries (numbers-move)」,退出 0。
+- 新测试:临时仓库里两次 `--no-ff` 合并,带标记的 PR 合并算带、不带的不算;0.18.0 那条测试里「合成合并不带标记」的断言改为带(它合并进来的提交带)。
+- CONTRIBUTING 写明:改动在 `feat/*` 上开 PR 合 main;动了指纹的 PR 合并时,合并提交标题也带 `(numbers-move`。
+- 84b4547 那次红留作记录;从下一次推到 main 起恢复。不动数:指纹逐位不变。
+
+---
+
 ## [0.18.0] — 2026-12-25 — 时钟剖面按 pll_simulator v0.9.7 重导(numbers-move,issue #4)
 
 - `src/d2d_link/data/clock_profiles/` 的四份剖面重导自 pll_simulator v0.9.7(`9f9c9671`):原始两份用 `pllsim export <预置> --clock-profile`,

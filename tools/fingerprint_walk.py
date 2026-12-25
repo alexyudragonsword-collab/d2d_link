@@ -21,7 +21,9 @@ parent is the base: ``base..HEAD`` is that one unmarked merge commit, so the
 PR's own markers were never read and a numbers-move PR could only pass by
 its label -- which a ``labeled`` event does not re-run (PR #5, 0.18.0). CI
 passes the PR's head commit as ``--head``, so the range is the PR's commits,
-as on a push.
+as on a push. Once merged, the PR arrives on main as one merge commit
+whose title does not carry the marker; ``marked`` reads the commits it
+brings in (0.18.1).
 
 The marker is ``(numbers-move`` followed by ``)``, ``:`` or ``,`` in the
 commit message, so prose that mentions the word does not count.
@@ -55,7 +57,20 @@ def commits(base: str, head: str = "HEAD", cwd: Path = REPO) -> list[str]:
 
 
 def marked(sha: str, cwd: Path = REPO) -> bool:
-    return bool(MARKER.search(git("log", "-1", "--format=%B", sha, cwd=cwd)))
+    """The commit's own message carries the marker -- or it is a merge
+    commit and a commit it brings in (``sha^1..sha^2``, the merged PR's
+    commits) does. Merging a PR onto main puts one merge commit on main's
+    first-parent line; its default title names the PR, not the marker, so
+    main's push run went red on a PR its own run had passed (84b4547, PR #5,
+    0.18.1). Trusting the PR's markers here is safe: the PR run walked those
+    commits one by one (``--head``) and fails an unmarked one that moved."""
+    if MARKER.search(git("log", "-1", "--format=%B", sha, cwd=cwd)):
+        return True
+    parents = git("rev-list", "--parents", "-n", "1", sha, cwd=cwd).split()[1:]
+    if len(parents) < 2:
+        return False
+    brought = git("rev-list", f"{parents[0]}..{parents[1]}", cwd=cwd).split()
+    return any(MARKER.search(git("log", "-1", "--format=%B", s, cwd=cwd)) for s in brought)
 
 
 def record_at(sha: str, out: Path) -> dict:

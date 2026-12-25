@@ -3,6 +3,13 @@
 本文件按倒序记录实质性进展 —— 最新条目在本行正下方。每条保持简短(数字原值、被推翻的判断、下一步),
 结论沉淀进 `cairn/<topic>.md`。
 
+## 2026-12-25 · 指纹检查认得合并进来的 PR(feat/fingerprint-walk-merge-commits,0.18.1)
+
+- PR #5 合并后 main(84b4547)push 跑红:合并提交标题不带 `(numbers-move`,第一父链上只有它;d863d62 的标记在第二父那边。重跑不会绿。
+- 被推翻:0.18.0 以为 `--head` 修好了 PR 流程 —— 只修了 PR 那一次跑,合并到 main 后的 push 跑是另一条路。
+- 改:`marked()` 对合并提交读它合并进来的提交(PR 的 CI 已逐个走过);在 84b4547 的真实历史上模拟:every commit carries,退出 0。CONTRIBUTING 加规矩:改数 PR 的合并提交标题也带标记。
+- 84b4547 的红留作记录。
+
 ## 2026-12-25 · 时钟剖面按 pll_simulator v0.9.7 重导(feat/pllsim-v0.9.7-profiles,0.18.0,issue #4,numbers-move)
 
 - 四份剖面重导;校准:旧版本上 `_to16g` 逐值相同、原始 Wu 逐值相同、Markulic 差 1e-14 dB。新旧差与 issue 量的逐项相同(Markulic −0.63 dB @ 19 MHz;Wu 杂散 62.4 kHz −65.59 → −118.24 dBc)。
