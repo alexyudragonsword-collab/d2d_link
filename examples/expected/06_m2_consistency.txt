@@ -1,5 +1,5 @@
-local PLL, coloured clock noise: noise 0.10 mV, jitter 3844 fs, phase -0.0156 UI
-  statistical 2.527e-05 [~s]   time 3.075e-05 (123 errors in 112 bursts / 4.0e+06, 95% 2.5e-05..3.7e-05) [~s]   ratio 1.22 -> within 0.5-2x
+local PLL, coloured clock noise: noise 0.10 mV, jitter 3845 fs, phase -0.0156 UI
+  statistical 2.544e-05 [~s]   time 3.025e-05 (121 errors in 113 bursts / 4.0e+06, 95% 2.5e-05..3.6e-05) [~s]   ratio 1.19 -> within 0.5-2x
 quantised, delayed tracker: noise 37.26 mV, jitter 2082 fs + PI step 0.03125 UI, phase -0.0156 UI
   statistical 1.000e-05 [~s]   time 9.000e-06 (36 errors in 35 bursts / 4.0e+06, 95% 6.1e-06..1.3e-05) [~s]   ratio 0.90 -> within 0.5-2x
 path wander through the tracker: noise 37.19 mV, jitter 2225 fs, phase -0.0156 UI
@@ -9,5 +9,5 @@ crosstalk, x3 module at -14 dB, middle lane (2 aggressors, 1.9 mV RMS crosstalk)
 advanced package, CTLE, 0.06 UI DCD: noise 45.73 mV, jitter 1387 fs, phase -0.0109 UI
   statistical 1.000e-05 [~s]   time 7.750e-06 (31 errors in 31 bursts / 4.0e+06, 95% 5.0e-06..1.1e-05) [~s]   ratio 0.78 -> within 0.5-2x
 
-5 points, ratios 0.78..1.22 -- all within 0.5-2x
+5 points, ratios 0.78..1.19 -- all within 0.5-2x
 wrote examples/output/06_m2_consistency.png

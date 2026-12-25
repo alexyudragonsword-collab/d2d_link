@@ -7,8 +7,8 @@ standard_32g_x1: 1 lanes, 25 mm, crosstalk none, PI step 0.0000 UI
 standard_32g_x16_module: 16 lanes, 20 mm, crosstalk fext, PI step 0.0156 UI
   worst-lane eye width 0.7639 UI (lane 2); ISI and noise alone 0.9319 UI (lane 0); gap 0.1680 UI; target 0.65 UI -> PASS
        cause  share [UI]  of gap  alone off [UI]  alone passes
-   crosstalk      0.0442     26%          0.8023           yes
-      jitter      0.1132     67%          0.8696           yes
+   crosstalk      0.0442     26%          0.8022           yes
+      jitter      0.1133     67%          0.8696           yes
      PI step      0.0106      6%          0.7723           yes
   shares sum to 0.1680 UI (= the gap, by construction)
 
@@ -27,12 +27,12 @@ advanced_32g_x64_spare: 64 lanes, 2 mm, crosstalk none, PI step 0.0624 UI
   shares sum to 0.1943 UI (= the gap, by construction)
 
 standard_32g_x5_coupled: 5 lanes, 25 mm, crosstalk coupled, PI step 0.0156 UI
-  worst-lane eye width 0.6433 UI (lane 2); ISI and noise alone 0.9111 UI (lane 0); gap 0.2678 UI; target 0.65 UI -> 0.0067 UI short
+  worst-lane eye width 0.6433 UI (lane 2); ISI and noise alone 0.9111 UI (lane 0); gap 0.2679 UI; target 0.65 UI -> 0.0067 UI short
        cause  share [UI]  of gap  alone off [UI]  alone passes
    crosstalk      0.1467     55%          0.7903           yes
       jitter      0.1107     41%          0.7524           yes
      PI step      0.0104      4%          0.6517           yes
-  shares sum to 0.2678 UI (= the gap, by construction)
+  shares sum to 0.2679 UI (= the gap, by construction)
 
 advanced_32g_x64_spare + fext: 64 lanes, 2 mm, crosstalk fext, PI step 0.0624 UI
   worst-lane eye width 0.6709 UI (lane 34); ISI and noise alone 0.9709 UI (lane 0); gap 0.3000 UI; target 0.65 UI -> PASS
@@ -44,9 +44,9 @@ advanced_32g_x64_spare + fext: 64 lanes, 2 mm, crosstalk fext, PI step 0.0624 UI
 
 summary: the largest share per config, and whether any single cause switched off passes
   standard_32g_x1                     jitter 0.1277 UI of 0.1277; one cause off passes: jitter
-  standard_32g_x16_module             jitter 0.1132 UI of 0.1680; one cause off passes: crosstalk, jitter, PI step
+  standard_32g_x16_module             jitter 0.1133 UI of 0.1680; one cause off passes: crosstalk, jitter, PI step
   standard_32g_x16_repair             jitter 0.1325 UI of 0.1881; one cause off passes: jitter, PI step
   advanced_32g_x64_spare              jitter 0.1375 UI of 0.1943; one cause off passes: jitter, PI step
-  standard_32g_x5_coupled          crosstalk 0.1467 UI of 0.2678; one cause off passes: crosstalk, jitter, PI step
+  standard_32g_x5_coupled          crosstalk 0.1467 UI of 0.2679; one cause off passes: crosstalk, jitter, PI step
   advanced_32g_x64_spare + fext       jitter 0.1336 UI of 0.3000; one cause off passes: crosstalk, jitter, PI step
 wrote examples/output/12_eye_width_attribution.png

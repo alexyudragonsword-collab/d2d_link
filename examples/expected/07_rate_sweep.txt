@@ -6,7 +6,7 @@ standard package at 25 mm (table reach 25 mm): pitch 115 um (source: spec), stac
     8   125.00        -1.25      -30.7       0.0023            276.4           0.888     -677.4     2   yes
    12    83.33        -1.57      -27.2       0.0036            280.1           0.863     -609.4     2   yes
    16    62.50        -1.87      -24.7       0.0049            266.6           0.821     -550.6     2   yes
-   24    41.67        -2.40      -21.1       0.0077            241.0           0.734     -437.2     2   yes
+   24    41.67        -2.40      -21.1       0.0077            241.0           0.733     -437.2     2   yes
    32    31.25        -2.88      -18.7       0.0106            215.2           0.643     -316.5     2    no
   first failing rate 32 GT/s, limited by eye width (worst lane 2: eye 215.2 mV / 0.643 UI vs targets 40 mV / 0.65 UI, source: spec)
 
@@ -17,8 +17,8 @@ advanced package at 2 mm (table reach 2 mm): pitch 40 um (source: spec), stack-u
    12    83.33        -0.67      -65.4       0.0036            305.0           0.908     -816.7     2   yes
    16    62.50        -0.72      -62.9       0.0049            320.4           0.910     -804.3     2   yes
    24    41.67        -0.80      -59.4       0.0077            316.2           0.867     -782.3     2   yes
-   32    31.25        -0.87      -56.9       0.0106            311.9           0.821     -756.9     2   yes
+   32    31.25        -0.87      -56.9       0.0106            311.9           0.821     -756.8     2   yes
   every rate passes
 
-budget report for the standard package at 32 GT/s: 07_budget_standard_32g.md; total 360.2 fs of which Tx leak 176.4, local PLL 87.6, quantisation 140.7 fs
+budget report for the standard package at 32 GT/s: 07_budget_standard_32g.md; total 360.2 fs of which Tx leak 176.7, local PLL 87.4, quantisation 140.7 fs
 wrote examples/output/07_rate_sweep.png

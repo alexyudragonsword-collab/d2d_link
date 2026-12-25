@@ -14,7 +14,14 @@ whose fingerprint moved:
   parent's fails, named. Ranges longer than ``--max-walk`` commits fall
   back to the range rule with a warning.
 
-    python tools/fingerprint_walk.py --base SHA --base-json base.json --head-json head.json
+    python tools/fingerprint_walk.py --base SHA --base-json base.json --head-json head.json [--head SHA]
+
+On a pull request CI checks out GitHub's synthetic merge commit, whose first
+parent is the base: ``base..HEAD`` is that one unmarked merge commit, so the
+PR's own markers were never read and a numbers-move PR could only pass by
+its label -- which a ``labeled`` event does not re-run (PR #5, 0.18.0). CI
+passes the PR's head commit as ``--head``, so the range is the PR's commits,
+as on a push.
 
 The marker is ``(numbers-move`` followed by ``)``, ``:`` or ``,`` in the
 commit message, so prose that mentions the word does not count.
@@ -42,13 +49,13 @@ def git(*args: str, cwd: Path = REPO) -> str:
     return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
 
 
-def commits(base: str, head: str = "HEAD") -> list[str]:
+def commits(base: str, head: str = "HEAD", cwd: Path = REPO) -> list[str]:
     """The first-parent commits of base..head, oldest first."""
-    return git("rev-list", "--reverse", "--first-parent", f"{base}..{head}").split()
+    return git("rev-list", "--reverse", "--first-parent", f"{base}..{head}", cwd=cwd).split()
 
 
-def marked(sha: str) -> bool:
-    return bool(MARKER.search(git("log", "-1", "--format=%B", sha)))
+def marked(sha: str, cwd: Path = REPO) -> bool:
+    return bool(MARKER.search(git("log", "-1", "--format=%B", sha, cwd=cwd)))
 
 
 def record_at(sha: str, out: Path) -> dict:
@@ -103,9 +110,12 @@ def main(argv=None) -> int:
     ap.add_argument("--head-json", type=Path, required=True)
     ap.add_argument("--labels", default="[]", help="the PR's labels as JSON (empty on a push)")
     ap.add_argument("--max-walk", type=int, default=12)
+    ap.add_argument("--head", default="HEAD", help="the range's last commit: on a PR its head commit, not the "
+                                                   "synthetic merge CI checks out")
     a = ap.parse_args(argv)
     labels = json.loads(a.labels or "[]") or []
-    ok, msgs = settle(a.base, json.loads(a.base_json.read_text()), json.loads(a.head_json.read_text()), labels, a.max_walk)
+    ok, msgs = settle(a.base, json.loads(a.base_json.read_text()), json.loads(a.head_json.read_text()), labels, a.max_walk,
+                      shas=commits(a.base, a.head))
     for m in msgs:
         print(("::error::" + m) if m.startswith("error") else m)
     return 0 if ok else 1

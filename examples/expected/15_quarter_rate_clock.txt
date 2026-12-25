@@ -1,8 +1,8 @@
 config                     scheme         Tx leak [fs] edge alias [fs] residual [fs]  eye [UI]  eye [mV]  link
 standard_32g_x1            forwarded_ddr         223.4             0.0         365.5    0.7835     224.3  PASS
-standard_32g_x1            forwarded_qdr         156.1           151.8         334.2    0.7978     224.6  PASS
-standard_32g_x16_module    forwarded_ddr         176.4             0.0         331.5    0.7639     246.9  PASS
-standard_32g_x16_module    forwarded_qdr         176.4             2.7         331.6    0.7639     246.9  PASS
+standard_32g_x1            forwarded_qdr         156.0           151.8         334.2    0.7978     224.6  PASS
+standard_32g_x16_module    forwarded_ddr         176.7             0.0         331.6    0.7639     246.9  PASS
+standard_32g_x16_module    forwarded_qdr         176.6             2.7         331.6    0.7639     246.9  PASS
   x1 has no local PLL: the quarter-rate edges stop the tree's phase flip near fs/2 from doubling the Tx floor, but fold the clock path's own noise from fs/2 - f back in; the x16 module's 1 MHz local PLL had already cut the clock off up there and filters the folded part too
 
 quadrature skew of the 4-phase generator (x1, forwarded_qdr):

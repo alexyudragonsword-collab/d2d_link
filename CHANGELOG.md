@@ -4,6 +4,24 @@
 
 ---
 
+## [0.18.0] — 2026-12-25 — 时钟剖面按 pll_simulator v0.9.7 重导(numbers-move,issue #4)
+
+- `src/d2d_link/data/clock_profiles/` 的四份剖面重导自 pll_simulator v0.9.7(`9f9c9671`):原始两份用 `pllsim export <预置> --clock-profile`,
+  `_to16g` 两份用 `tools/export_profile_to_nyquist.py`。先在旧版本上校准:`_to16g` 在 00e48a2 上重导与入库逐值相同;原始两份 Wu 逐值相同、Markulic 差在 1e-14 dB(浮点舍入)。
+  原始两份的 source 行原来引用 `67fe1c7`(squash 前的分支头,不在 main 历史里),现在是 `pllsim 0.9.7, commit 9f9c9671da48`。
+- 剖面怎么变(与 issue 量的逐项相同):Markulic 曲线 −0.63 dB @ 19 MHz … +0.30 dB @ 200 kHz,整个文件积分的抖动 188.82 → 189.66 fs(`_to16g` 228.63 → 229.32);
+  Wu −0.19 dB @ 5.8 MHz,92.68 → 91.32 fs(`_to16g` 123.41 → 122.39),**小数杂散 62.4 kHz −65.59 → −118.24 dBc**、13 MHz 附近三条 −86.4…−100.4 → −151.4…−153.5 dBc。
+  `_to16g` 在 f0/2 以上积分的抖动不变(128.13 / 81.29 fs),16 GHz 处的 L 不变(−145 / −154 dBc/Hz):0.13.0 那条取决于「f0/2 以上是什么」的结论不受影响。
+- 判定一个都没变。指纹 1205 / 3597 个值动了,都在末几位:x16 模块残余 331.54 → 331.62 fs(本地 PLL 的杂散项 1.8 → 0.0015 fs、本身 87.6 → 87.4 fs),
+  x1 发端带内 226.5 → 227.2 fs,示例 04 的 1 kHz 残余 257.0 → 256.4 fs(原先其中 19.0 fs 是杂散),示例 06 本地 PLL 点 1.22 → 1.19;bundled 裕度在第四位以后。
+- vendored 的 `pllsim/colored.py`、`pllsim/jitter.py` 与 v0.9.7 逐字节相同,只把文件头的 pin 从 00e48a2 改到 9f9c967;CI vendor-drift 的 pll_simulator 检出同步,
+  这样 vendor_check 与 `_to16g` 的重导核对用同一个检出。示例 04 的说明句改为杂散已低 53 dB。
+- CI 指纹:PR 上 checkout 的是 GitHub 合成的合并提交(第一父 = base),`fingerprint_walk` 的 `base..HEAD` 只有这一个不带标记的合并提交,
+  PR 自己提交里的 `(numbers-move` 读不到(本 PR 第一次跑就红在这里;`labeled` 事件也不会重跑)。`fingerprint_walk.py` 加 `--head`,CI 在 PR 上传 PR 的 head,
+  范围就是 PR 自己的提交,与 push 一致;新测试在临时仓库里造一个合成合并核对。
+
+---
+
 ## [0.17.3] — 2026-11-17 — 重新 pin Halo_Serdes:c13da1e → 6516f1c(不动数)
 
 - vendored 的四个 Halo 文件(`channel/analytic.py`、`response.py`、`touchstone.py`,`core/waveform.py`)换到 Halo_Serdes@`6516f1cce0f7da6461b599c7f818b381657b8a64`

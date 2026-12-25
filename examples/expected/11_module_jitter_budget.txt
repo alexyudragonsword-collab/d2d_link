@@ -1,51 +1,51 @@
 x16 standard package, 20 mm, 32 GT/s, crosstalk fext, PI step 0.0156 UI; local PLL 1 MHz, tracker 2 MHz (4 UI latency)
-bundled residual 331.5 fs = Tx leak 176.4 + local PLL 87.6 + data path 200.0 + data wander 120.3 + clock path 2.1 + clock wander 81.4 + tree 100.0 + spurs 1.8 fs (in power)
+bundled residual 331.6 fs = Tx leak 176.7 + local PLL 87.4 + data path 200.0 + data wander 120.3 + clock path 2.1 + clock wander 81.4 + tree 100.0 + spurs 0.0 fs (in power)
 worst lane 2: 0.7639 UI against 0.65 UI -> link PASS
 
 1. worst-lane eye width against the residual's Gaussian RMS (every jitter source scaled by g)
      g  sigma [fs]  eye width min [UI]  worst lane
   0.25        82.9              0.8568           4
-   0.5       165.8              0.8304           4
+   0.5       165.8              0.8303           4
   0.75       248.7              0.7990           2
-     1       331.5              0.7639           2
-  1.25       414.4              0.7276           2
-   1.5       497.3              0.6904           2
-  1.75       580.2              0.6527           2
-     2       663.1              0.6145           2
-  sigma* = 586.0 fs (eye 0.6500 UI at g = 1.767): the module affords 586 fs against 331.5 fs today -- 483 fs (in power) of headroom
+     1       331.6              0.7639           2
+  1.25       414.5              0.7275           2
+   1.5       497.4              0.6903           2
+  1.75       580.3              0.6526           2
+     2       663.2              0.6144           2
+  sigma* = 586.0 fs (eye 0.6500 UI at g = 1.767): the module affords 586 fs against 331.6 fs today -- 483 fs (in power) of headroom
 
 2. levers one at a time (closed form; eye predicted from the curve in 1, sigma* 586.0 fs)
                      lever  sigma [fs]  change [fs]  eye width [UI]  pass
-                   bundled       331.5         +0.0          0.7639   yes
-  Tx PLL floor -150 dBc/Hz       305.3        -26.3          0.7750   yes
-  Tx PLL floor -155 dBc/Hz       296.5        -35.1          0.7788   yes
-             tracker 5 MHz       306.7        -24.8          0.7744   yes
-            tracker 10 MHz       296.3        -35.3          0.7789   yes
-         local PLL 0.1 MHz       327.1         -4.5          0.7658   yes
-          local PLL 10 MHz       334.8         +3.2          0.7625   yes
-    wander 100 fs per path       306.7        -24.8          0.7744   yes
-                 no wander       298.0        -33.5          0.7781   yes
-          data path 100 fs       282.7        -48.9          0.7846   yes
-         tree jitter 50 fs       320.0        -11.5          0.7688   yes
+                   bundled       331.6         +0.0          0.7639   yes
+  Tx PLL floor -150 dBc/Hz       305.4        -26.3          0.7750   yes
+  Tx PLL floor -155 dBc/Hz       296.6        -35.0          0.7787   yes
+             tracker 5 MHz       306.7        -25.0          0.7745   yes
+            tracker 10 MHz       296.2        -35.4          0.7789   yes
+         local PLL 0.1 MHz       327.2         -4.4          0.7658   yes
+          local PLL 10 MHz       334.7         +3.1          0.7625   yes
+    wander 100 fs per path       306.8        -24.8          0.7744   yes
+                 no wander       298.1        -33.5          0.7781   yes
+          data path 100 fs       282.8        -48.8          0.7846   yes
+         tree jitter 50 fs       320.1        -11.5          0.7688   yes
   the bundled design is already within sigma*; the largest single lever, 'data path 100 fs', widens the headroom to 513 fs (in power)
 
 3. combinations, total sigma [fs] (* = within sigma*, predicted to pass)
  floor  tracker    dp 200 / w 200    dp 200 / w 100    dp 100 / w 200    dp 100 / w 100
-  -145      2 M            331.5*            306.7*            282.7*            253.2*
-  -145     10 M            296.3*            290.5*            240.3*            233.1*
-  -150      2 M            305.3*            278.2*            251.4*            217.6*
-  -150     10 M            266.5*            260.1*            202.5*            194.0*
-  -155      2 M            296.5*            268.5*            240.6*            205.1*
-  -155     10 M            256.4*            249.7*            189.0*            179.8*
+  -145      2 M            331.6*            306.8*            282.8*            253.3*
+  -145     10 M            296.2*            290.4*            240.2*            233.0*
+  -150      2 M            305.4*            278.2*            251.5*            217.7*
+  -150     10 M            266.4*            260.0*            202.4*            193.8*
+  -155      2 M            296.6*            268.6*            240.7*            205.2*
+  -155     10 M            256.3*            249.6*            188.8*            179.6*
   24 of 24 pass
   at the bundled -145 dBc/Hz floor: tracker 10 MHz, data path 100 fs, wander 100 fs; tracker 10 MHz, data path 100 fs, wander 200 fs; tracker 2 MHz, data path 100 fs, wander 100 fs; tracker 2 MHz, data path 100 fs, wander 200 fs; tracker 10 MHz, data path 200 fs, wander 100 fs; tracker 10 MHz, data path 200 fs, wander 200 fs; tracker 2 MHz, data path 200 fs, wander 100 fs; tracker 2 MHz, data path 200 fs, wander 200 fs
 
 4. confirmation: full module runs either side of the line
                               design  sigma [fs]  predicted [UI]  computed [UI]  worst lane  link
-         -145 / 2 M / dp 200 / w 200       331.5          0.7639         0.7639           2  PASS
-        -155 / 10 M / dp 100 / w 100       179.8          0.8251         0.8256           4  PASS
+         -145 / 2 M / dp 200 / w 200       331.6          0.7639         0.7639           2  PASS
+        -155 / 10 M / dp 100 / w 100       179.6          0.8251         0.8257           4  PASS
      data path raised to 1.08 sigma*       632.9          0.6284         0.6285           2  FAIL
-        wander raised to 1.15 sigma*       673.9        < 0.6145         0.6095           2  FAIL
+        wander raised to 1.15 sigma*       673.9        < 0.6144         0.6095           2  FAIL
   largest prediction error on the curve's range 0.0006 UI (3 points): the statistical engine takes the residual as one Gaussian sigma, so whichever term the sigma comes from the curve holds; what is left is its linear interpolation
   (a point outside the curve's range is only bounded by its end)
 

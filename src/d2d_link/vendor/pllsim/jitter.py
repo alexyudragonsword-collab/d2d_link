@@ -1,4 +1,4 @@
-# Vendored from pll_simulator@00e48a2f6f7c11c0b6f106234f1490493d43e082: src/pllsim/core/jitter.py
+# Vendored from pll_simulator@9f9c9671da48c50fc291023603dde343e2e8ff42: src/pllsim/core/jitter.py
 # Adapted-copy policy: see src/d2d_link/vendor/__init__.py
 """Integrated phase noise and RMS jitter.
 

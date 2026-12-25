@@ -3,7 +3,7 @@ channel: insertion loss -2.75 dB at Nyquist (16 GHz), main cursor 164.6 mV of 20
 cursors at the peak [mV]: pre 0.00 -0.00 -0.03 | main 164.58 | post 15.47 4.67 2.42 1.52
 
 jitter budget at the sampler (RMS, closed form):
-  Tx PLL in band 122.1 kHz .. 16 GHz : 226.5 fs  (what an independent clock would add)
+  Tx PLL in band 122.1 kHz .. 16 GHz : 227.2 fs  (what an independent clock would add)
   common-mode leak (tree delay 30 ps, bandwidth 20 GHz)        : 223.4 fs
   data path 200 fs after the 2 MHz tracker              : 199.9 fs
   clock path 200 fs through tree and tracker                : 183.6 fs

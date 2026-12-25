@@ -53,7 +53,8 @@ hi = ForwardedClock(dataclasses.replace(base, clocking=dataclasses.replace(ideal
 print(f"loop -> 0 (1 kHz), ideal tree, no path noise: residual {1e15 * lo.total_s:.1f} fs "
       f"= sqrt({1e15 * fc.pll_rms_s():.1f}^2 + {1e15 * fc.local_pll_rms_s():.1f}^2 + spurs {1e15 * lo.spur_s:.1f}^2) "
       f"= {1e15 * math.sqrt(fc.pll_rms_s() ** 2 + fc.local_pll_rms_s() ** 2 + lo.spur_s ** 2):.1f} fs "
-      f"(two independent clocks; the local PLL's spurs pass a loop this narrow)")
+      f"(two independent clocks; a loop this narrow passes the local PLL's spurs, which since the v0.9.7 profiles "
+      f"(0.18.0) are 53 dB lower)")
 print(f"loop -> inf (10 THz): residual {1e15 * hi.total_s:.3f} fs")
 
 bws = [1e4, 3e4, 1e5, 3e5, 1e6, 3e6, 1e7, 3e7, 1e8, 3e8, 1e9]

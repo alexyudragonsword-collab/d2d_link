@@ -79,3 +79,34 @@ def test_fingerprint_walk_names_the_unmarked_commit_that_moved():
     assert ok and any(m.startswith("a unmarked: 0") for m in msgs)        # a moved nothing
     assert w.settle("base", fps["base"], fps["c"], ["numbers-move"], 12, rec, ["a"], lambda s: False)[0]
     assert w.MARKER.search("x (numbers-move: why)") and not w.MARKER.search("no numbers-move needed")
+
+
+def test_fingerprint_walk_reads_a_pull_requests_own_commits(tmp_path):
+    """On a pull request CI checks out GitHub's synthetic merge commit; its
+    first parent is the base, so base..HEAD is that unmarked merge alone and
+    a marked PR failed (PR #5, 0.18.0). With --head set to the PR's head the
+    range is the PR's commits and their markers count."""
+    import subprocess
+
+    from conftest import REPO
+
+    spec = importlib.util.spec_from_file_location("fingerprint_walk", REPO / "tools" / "fingerprint_walk.py")
+    w = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(w)
+
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    git("checkout", "-q", "-b", "feat")
+    git("commit", "-q", "--allow-empty", "-m", "Re-export the profiles (numbers-move, issue #4)")
+    pr_head = git("rev-parse", "HEAD")
+    git("checkout", "-q", "--detach", base)
+    git("merge", "-q", "--no-ff", "-m", f"Merge {pr_head} into {base}", pr_head)    # what actions/checkout gives a PR
+    merge = git("rev-parse", "HEAD")
+    assert w.commits(base, "HEAD", cwd=tmp_path) == [merge]
+    assert not w.marked(merge, cwd=tmp_path)
+    assert w.commits(base, pr_head, cwd=tmp_path) == [pr_head] and w.marked(pr_head, cwd=tmp_path)
