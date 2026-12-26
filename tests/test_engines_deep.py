@@ -45,5 +45,6 @@ def test_deep_point_within_2x():
     t = run_time(tuned, phase_ui=s.phase_ui)          # jitter streamed block by block above 2^24 symbols
     print(f"deep point: statistical {s.ber:.3e}, time {t.ber:.3e} ({t.n_errors} errors in {t.error_bursts} bursts "
           f"/ {t.n_symbols:.1e}), ratio {t.ber / s.ber:.2f}")
-    assert t.n_errors >= 15, t.n_errors
+    assert 0.5 * TARGET < s.ber < 2.0 * TARGET, s.ber          # the point is where it was tuned (3.0e-8 on 2026-12-21)
+    assert t.n_errors >= 15 and t.error_bursts >= 15, (t.n_errors, t.error_bursts)
     assert 0.5 < t.ber / s.ber < 2.0, (t.ber, s.ber, t.n_errors)

@@ -259,3 +259,18 @@ jobs:
           python -m pip install numpy scipy pyyaml matplotlib   # pllsim imports matplotlib at package import
           python tools/export_profile_to_nyquist.py --check --raw --pllsim ${{ github.workspace }}/_siblings/pll_simulator \
             bench_markulic16_sspll_40m_10p24g bench_wu19_spll_frac_52m_6p253g
+      # vendor_check's own tests (no drift; an injected edit is caught) skip
+      # without the siblings, so the test jobs never ran them: run them here,
+      # where the siblings are checked out, and fail if they skip (seventh
+      # health check)
+      - name: vendor_check's own tests, siblings present
+        working-directory: d2d_link
+        env:
+          D2D_SIBLING_Halo_Serdes: ${{ github.workspace }}/_siblings/Halo_Serdes
+          D2D_SIBLING_pll_simulator: ${{ github.workspace }}/_siblings/pll_simulator
+          D2D_SIBLING_spec_sources: ${{ github.workspace }}/_siblings/spec_sources
+        run: |
+          python -m pip install -e . pytest
+          out="$(python -m pytest -q -p no:cacheprovider -rs tests/test_vendor_check.py)" || { echo "$out"; exit 1; }
+          echo "$out"
+          if echo "$out" | grep -q "skipped"; then echo "::error::vendor_check's tests skipped"; exit 1; fi
