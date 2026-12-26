@@ -103,15 +103,14 @@ class JitterBudget:
     f_lo_hz: float            # lowest offset in the band (1 / (block UI))
     f_hi_hz: float            # the edge-rate Nyquist
     spur_s: float = 0.0       # the profiles' spurs after the same leaks (RMS of sinusoids: sum A^2/2)
-    edge_alias_s: float = 0.0  # forwarded_qdr: clock-path noise folded from fs/2 - f by the edge sampling (0.15.1)
-    phase_gen_s: float = 0.0   # forwarded_qdr: the 4-phase generator's own white jitter after the tracker (0.15.8)
+    phase_gen_s: float = 0.0   # forwarded_qdr: the receiver phase generator's own white jitter after the tracker (0.15.8)
 
     @property
     def gaussian_s(self) -> float:
         """The Gaussian part of the residual (everything but the spurs)."""
         return math.sqrt(self.common_leak_s ** 2 + self.local_pll_s ** 2 + self.data_path_s ** 2
                          + self.data_wander_s ** 2 + self.clock_path_s ** 2 + self.clock_wander_s ** 2
-                         + self.tree_s ** 2 + self.edge_alias_s ** 2 + self.phase_gen_s ** 2)
+                         + self.tree_s ** 2 + self.phase_gen_s ** 2)
 
     @property
     def total_s(self) -> float:
@@ -248,29 +247,17 @@ class ForwardedClock:
         a = 1.0 + 2.0 * ck.local_pll_damping ** 2
         return ck.local_pll_fn_hz * math.sqrt(a + math.sqrt(a * a + 1.0))
 
-    def h_edges(self, f: np.ndarray) -> np.ndarray | None:
-        """What the receiver can follow of the forwarded clock's phase between
-        its edges. ``forwarded_ddr``: both edges sample, one per UI -- the
-        clock's phase is seen at the data's own rate (None: nothing to apply).
-        ``forwarded_qdr``: the clock runs at fs/4, its edges come every 2 UI,
-        and the 4-phase generator interpolates the phase linearly between
-        them. On the UI grid the sampler lives on that is: keep every other
-        sample, fill the rest with the mean of their neighbours -- a phase
-        tone at f comes out as cos^2(pi f / fs) of itself (1/2 at fs/4, 0 at
-        fs/2) plus as much of its image at fs/2 - f, which ``edge_alias_s``
-        carries in the closed form and the synthesis gets by doing exactly
-        that (0.15.1; 0.15.0 had sinc^2(2 f / fs), the continuous-time
-        interpolation, and no image). source: model."""
-        if self.cfg.clocking.scheme != "forwarded_qdr":
-            return None
-        return np.cos(np.pi * np.asarray(f, dtype=np.float64) / self.fs) ** 2
-
     def g_clock(self, f: np.ndarray) -> np.ndarray:
-        """Forwarded-clock input to sampler clock: the edges' view of it
-        (quarter rate), local PLL, then tree."""
-        g = self.h_tree(f) * self.h_pll(f)
-        he = self.h_edges(f)
-        return g if he is None else g * he
+        """Forwarded-clock input to sampler clock: local PLL, then tree. The
+        clock's phase is seen once per UI with either scheme: DDR's two
+        complementary wires (Phase-1 / Phase-2 at 90 / 270 degrees of the
+        clock) give an edge each UI, and so do QDR's, which at rate/4 are a
+        quadrature pair (45 / 135 degrees: Hot Chips 2023 UCIe tutorial
+        slide 57, ``ucie.forwarded_clock``) whose rising and falling edges
+        land in turn at the centre of each UI. 0.15.0 to 0.18.8 read QDR as
+        one clock with an edge every 2 UI and the phase interpolated between
+        (cos^2(pi f / fs) and an image at fs/2 - f); 0.19.0 drops that."""
+        return self.h_tree(f) * self.h_pll(f)
 
     def e_track(self, f: np.ndarray) -> np.ndarray:
         """1 - L(z) of the tracker at z = exp(j 2 pi f UI): what it leaves.
@@ -315,16 +302,6 @@ class ForwardedClock:
                     out.append((fs_hz, amp_s * e * abs(1.0 - self.rho * g)))
                     if self.rho < 1.0:
                         out.append((fs_hz, amp_s * e * math.sqrt(1.0 - self.rho ** 2) * abs(g)))
-                    if self.cfg.clocking.scheme == "forwarded_qdr":
-                        # the edge sampling's image of the clock path's copy at fs/2 - f
-                        # (sin^2(pi f / fs) of it), through the tree, local PLL and
-                        # tracker there; the data has no image (0.15.6)
-                        fi = np.array([0.5 * self.fs - fs_hz])
-                        w = math.sin(math.pi * fs_hz / self.fs) ** 2
-                        gi = abs(complex((self.h_tree(fi) * self.h_pll(fi))[0])) * abs(complex(self.e_track(fi)[0]))
-                        out.append((float(fi[0]), amp_s * w * gi * self.rho))
-                        if self.rho < 1.0:
-                            out.append((float(fi[0]), amp_s * w * gi * math.sqrt(1.0 - self.rho ** 2)))
                 else:
                     h = complex((self.h_tree(fa) * (1.0 - self.h_pll(fa)))[0])
                     out.append((fs_hz, amp_s * e * abs(h)))
@@ -369,24 +346,7 @@ class ForwardedClock:
             tree_s=math.sqrt(e_sum * self.white_psd(ck.tree_rj_s)),
             f_lo_hz=float(f[0]), f_hi_hz=float(f[-1]),
             spur_s=math.sqrt(sum(0.5 * a * a for _, a in self.spur_terms())),
-            edge_alias_s=self._edge_alias_s(f, e, df),
             phase_gen_s=math.sqrt(e_sum * self.white_psd(ck.qdr_phase_rj_s)) if ck.qdr_phase_rj_s > 0.0 else 0.0)
-
-    def _edge_alias_s(self, f: np.ndarray, e: np.ndarray, df: float) -> float:
-        """forwarded_qdr: what the edge sampling folds from fs/2 - f onto f --
-        the clock path's whole noise there (its Tx PLL part, common and own,
-        its white and wander terms) through the same |G|^2 the in-band part
-        sees (G carries cos^2) and the tracker. Uncorrelated with the data's
-        noise at f, so it adds in power. 0 for DDR."""
-        if self.cfg.clocking.scheme != "forwarded_qdr":
-            return 0.0
-        ck = self.cfg.clocking
-        fa = np.maximum(0.5 * self.fs - f, f[0])           # the image; at fs/2 itself |G|^2 is 0
-        clock_psd = self.pll_timing_psd(fa) + self.white_psd(ck.clock_path_rj_s)
-        if ck.clock_path_wander_s > 0.0:
-            clock_psd = clock_psd + self.wander_psd(ck.clock_path_wander_s, fa)
-        g2 = np.abs(self.g_clock(f)) ** 2
-        return math.sqrt(float(np.sum(e * g2 * clock_psd) * df))
 
     def residual_sigma_s(self) -> float:
         return self.budget().total_s
@@ -420,10 +380,13 @@ class ForwardedClock:
     def sampling_offsets_ui(self) -> tuple[float, ...]:
         """The sampler's phase offsets [UI], one per clock phase in turn
         (symbol k uses entry k mod len): DDR the odd / even pair -+dcd/2;
-        QDR the four phases 0 / 90 / 180 / 270 degrees, the duty-cycle error
-        splitting rising from falling and ``qdr_quadrature_ui`` q the I pair
-        from the Q pair: (-dcd - q, -dcd + q, dcd - q, dcd + q) / 2. A single
-        (0,) when there is no offset at all."""
+        QDR the four edges of the quadrature pair in turn -- Phase-1 rising,
+        Phase-2 rising, Phase-1 falling, Phase-2 falling (0 / 90 / 180 / 270
+        degrees of the clock, the wires at 45 / 135 degrees to the data) --
+        the duty-cycle error splitting rising from falling and
+        ``qdr_quadrature_ui`` q the Phase-1 edges from the Phase-2 ones:
+        (-dcd - q, -dcd + q, dcd - q, dcd + q) / 2. A single (0,) when there
+        is no offset at all."""
         dcd = self.sampling_dcd_ui()
         ck = self.cfg.clocking
         if ck.scheme == "forwarded_qdr" and (ck.qdr_quadrature_ui > 0.0 or dcd > 0.0):
@@ -558,17 +521,10 @@ class ForwardedClock:
         """Local PLL (forwarded phase through H, local noise through 1 - H),
         then the tree's delay and lowpass, in the FFT domain of the block
         (circular, like the synthesis itself)."""
-        if local is None and self.tau == 0.0 and self.cfg.clocking.tree_bw_hz is None \
-                and self.cfg.clocking.scheme == "forwarded_ddr":
+        if local is None and self.tau == 0.0 and self.cfg.clocking.tree_bw_hz is None:
             return x
         n = x.size
         f = np.fft.rfftfreq(n, d=self.ui)
-        if self.cfg.clocking.scheme == "forwarded_qdr" and n % 2 == 0:
-            # the clock's edges every 2 UI, the phases between them interpolated
-            # (circular, like the block's FFT): cos^2(pi f / fs) and its image
-            x = x.copy()
-            ev = x[0::2]
-            x[1::2] = 0.5 * (ev + np.roll(ev, -1))
         spec = np.fft.rfft(x)
         if local is not None:
             h = self.h_pll(f)

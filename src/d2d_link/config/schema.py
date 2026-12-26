@@ -289,9 +289,11 @@ class ClockingConfig:
     """
 
     scheme: Literal["forwarded_ddr", "forwarded_qdr"] = "forwarded_ddr"   # qdr (0.15.0): the clock at a quarter of
-                                          # the data rate, four sampling phases from a 4-phase generator. The option
-                                          # itself is in the public UCIe text (ucie.forwarded_clock, source: spec: rate/4
-                                          # at 24 / 32 GT/s, 4-way interleaved); how it is modelled is source: model
+                                          # the data rate on two wires in quadrature, four sampling phases from their
+                                          # rising and falling edges in turn (one per UI, as with DDR). The option and
+                                          # the 45 / 135 degree wires are in the public UCIe text (ucie.forwarded_clock:
+                                          # tutorial slide 57, rate/4 at 24 / 32 GT/s, 4-way interleaved); the skew and
+                                          # jitter terms below are source: model
     pll_profile: Optional[str] = None     # clock profile file; None -> white PLL (pll_rj_s only)
     pll_f0_hz: Optional[float] = None     # carrier override for the profile's phase scale
     pll_shift_db: float = 0.0             # uniform dB shift of the profile (same shape, other RMS)
@@ -309,10 +311,10 @@ class ClockingConfig:
     profile_above: Literal["floor", "zero"] = "floor"   # PLL profile above its last point: the last level held
                                                          # flat to fs/2 ("floor", phase 15) or zero ("zero", 0.12)
     dcd_ui: float = 0.0                   # receiver-side DDR duty-cycle error: odd/even sampling offset [UI]
-    qdr_phase_rj_s: float = 0.0           # forwarded_qdr: the 4-phase generator's own white jitter per sampling edge
-                                          # [s RMS], after the interpolation (0.15.8; source: model)
-    qdr_quadrature_ui: float = 0.0        # forwarded_qdr: I/Q skew of the 4-phase generator, the 90 / 270 degree
-                                          # phases' offset from the 0 / 180 ones [UI] (source: model; no spec text)
+    qdr_phase_rj_s: float = 0.0           # forwarded_qdr: the receiver phase generator's own white jitter per sampling
+                                          # edge [s RMS] (0.15.8; source: model)
+    qdr_quadrature_ui: float = 0.0        # forwarded_qdr: I/Q skew, the Phase-2 wire's edges off their 90 degrees from
+                                          # Phase-1's (Tx quadrature error, wire mismatch, Rx) [UI] (source: model)
     tx_dcd_ui: float = 0.0                # Tx PLL duty-cycle error, common to data and forwarded clock [UI]:
                                           # cancels at a receiver that samples on the forwarded clock's own
                                           # edges, shows in full once a local PLL regenerates a 50 % clock

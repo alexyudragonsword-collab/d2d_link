@@ -77,22 +77,24 @@ t_rx[k]   = (h_tree ⊛ t_pll)[k − τ] + n_t[k]                   树:延时 �
   量化核的两端节点带小数权重,使方差正好是 w²/12(0.12 取整到整数个节点,x5 的 1/64 UI 多 11 % 方差)。
 - **发端 DCD**(段 15,`ForwardedClock.sampling_dcd_ui()`):fs/2 的单音,无本地 PLL 时经 Re E(1 − ρG)(fs/2) 到达采样器(30 ps 树 ≈ 1.7),有本地 PLL 时全额;0.12 当作完全抵消。
 
-## 四分之一速率前向时钟(0.15.0 / 0.15.1,示例 15;方案有公开出处,建模 source: model)
+## 四分之一速率前向时钟(0.15.0;0.19.0 按教程 slide 57 改成正交两线;示例 15)
 
-- **出处(0.17.0,issue #2 第 4 点)**:方案本身在公开原文里 —— Hot Chips 2023 教程 slide 54「Supports 2-way and 4-way interleaving TRX」与 slide 57 的时钟频率表
-  (32 GT/s:16 或 8 GHz;24 GT/s:12 或 6 GHz;后者 4 路交织),见 `ucie.forwarded_clock` 的 note(source: spec,值只写了 DDR 那一种)。
-  本库怎么建它(边沿间线性内插、cos² 与镜像项、I/Q 偏差、4 相发生器抖动)原文没说,仍是 source: model;spec_sources 记的「45° / 135°」相位安排本库没有单独建模,对应关系未核实。
-  默认仍是 `forwarded_ddr`(用户选:补出处、默认不变)。报表与 GUI 0.17.0 起按方案打印时钟频率与 DDR / QDR(此前对 QDR 也写「16 GHz DDR」)。
-
-- `clocking.scheme: forwarded_qdr`:时钟 fs/4、边沿 2 UI 一个、4 相发生器在边沿间线性内插。在 UI 网格上就是「隔一个保留、其余取左右均值」:
-  相位音调 f 留下 cos²(πf/fs) 的自己(fs/4 处 1/2、fs/2 处 0),外加同样权重的镜像 fs/2 − f(`JitterBudget.edge_alias_s`)。
-  合成在时钟路径上真做这个抽取与内插,闭式用 cos² 加镜像项;x1 上两者 334.2 对 334.4 fs(`tests/test_engines_m2.py`)。
-  `sampling_offsets_ui` 给四相偏移 (−dcd − q, −dcd + q, dcd − q, dcd + q)/2,两个引擎都按 k mod 4 用。DDR 路径逐位不变。
-- 数字(0.15.1):x1(无本地 PLL)泄漏 223.4 → 156.1 fs、边沿混叠 151.8 fs、残余 365.5 → 334.2 fs、眼宽 0.709 → 0.729 UI;x16 模块(1 MHz 本地 PLL)331.5 → 331.6 fs、眼不变。
-  I/Q 偏差 q 像 PI 箱一样按宽度收费:q = 0.02 UI 费 0.019 UI(1e-15 下 0.018)。
-- **坑(已修)**:0.15.0 用连续时间内插的 sinc² 且没有镜像项,x1 残余读成 292.5 fs、眼宽 0.755 UI —— 把边沿间看不见的噪声当成了「消失」,其实它折回了带内。
-  4 相发生器自身的白抖动 0.15.8 起是 `clocking.qdr_phase_rj_s`(内插之后、经跟踪器,与树抖动同口径;x1 加 100 / 200 fs:残余 348.8 / 389.4 fs、眼宽 0.791 / 0.772 UI;1e-27 时 0.720 / 0.694)。杂散的镜像 0.15.6 起在 `spur_terms` 里(sin²(πf/fs) 倍,落在 fs/2 − f)。
+- **出处**:Hot Chips 2023 教程 slide 54「Supports 2-way and 4-way interleaving TRX」与 slide 57 的时钟表(`ucie.forwarded_clock`,source: spec)。
+  slide 57 的表有 Phase-1 / Phase-2 两列,框图里它们是 TXCK → RXCK 的**两根时钟线**:rate/2 时 90° / 270°(互补,一对差分),
+  rate/4(只有 24 / 32 GT/s,4 路交织)时 **45° / 135°,相差 90°,是正交的一对**;角度按时钟周期计,两种情况下 Phase-1 都在 0.5 UI,即数据眼中心。
+  所以 QDR 的四个采样相位就是两根线的上升、下降沿轮流(Phase-1 升、Phase-2 升、Phase-1 降、Phase-2 降),每个 UI 一个沿。
+  收端框图里还有「Phase Gen」与「2/4 Phases」,原文没说它是直接用这四个沿还是再生成;本库按直接用建,它自己的抖动是 `qdr_phase_rj_s`。
+- **模型(0.19.0)**:时钟相位每 UI 看到一次,与 DDR 同一个 `g_clock`、同一套合成;QDR 只多两项,都是 source: model:
+  `qdr_quadrature_ui`(Phase-2 偏离 Phase-1 的 90°:发端正交误差、两线失配或收端)与 `qdr_phase_rj_s`(收端相位发生器的白抖动,经跟踪器)。
+  `sampling_offsets_ui` 给四相 (−dcd − q, −dcd + q, dcd − q, dcd + q)/2,两个引擎按 k mod 4 用。不带这两项时预算、杂散、合成与 DDR 逐位相同(`tests/test_engines_m2.py`)。
+- 数字(0.19.0,1e-15):x1 与 x16 模块 QDR = DDR(365.5 fs / 0.7835 UI;331.6 fs / 0.7639 UI)。q = 0.02 / 0.06 UI 费 0.018 / 0.058 UI(像 PI 箱一样按宽度收费);
+  相位发生器白抖动 100 / 200 fs → 残余 378.9 / 416.6 fs、眼宽 0.7773 / 0.7598 UI。
+- **被推翻的判断(更正,0.19.0)**:0.15.0–0.18.8 把 QDR 当成**一根**时钟,边沿 2 UI 一个、4 相发生器在边沿间线性内插:
+  相位音调留下 cos²(πf/fs)、外加镜像 fs/2 − f(`JitterBudget.edge_alias_s`,0.15.1)与杂散镜像(0.15.6)。由此读出 x1「改善」:泄漏 223.4 → 156.0 fs、
+  混叠 151.8 fs、残余 365.5 → 334.2 fs、眼宽 0.783 → 0.798 UI;那时也写过「45° / 135° 的对应关系未核实」。slide 57 的两线正交说明沿每 UI 都有,
+  内插、cos² 与镜像都不存在,这个改善是模型假设的产物。闭式与合成当时一致(334.2 对 334.4 fs),错在假设,不在算法。
   contains: pitfall
+- **坑(历史)**:0.15.0 用连续时间内插的 sinc² 且没有镜像项,x1 残余读成 292.5 fs —— 那是在错误假设上又少算了折回的噪声。
 
 ## 决策记录
 
