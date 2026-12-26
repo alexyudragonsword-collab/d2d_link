@@ -54,7 +54,23 @@ def stat_values(r) -> dict:
     for k, v in sorted(r.extras.items()):
         if isinstance(v, (bool, int, float, str)):
             out["x." + k] = repr(v)
+    # the verdict and what it was judged against (0.18.2, seventh health check:
+    # a target or the pass rule could change with every value above bit-identical)
+    out["passes"] = repr(bool(r.passes))
+    out["margin"] = repr(float(r.margin))
+    out["target_ber"] = repr(float(r.target_ber))
+    for k, (v, src) in sorted(r.targets.items()):
+        out["target." + k] = repr((float(v), src))
     return out
+
+
+def link_values(cfg, res) -> dict:
+    """The link's verdict and which table entry answered each target (tier key)."""
+    from d2d_link.engine.statistical import target_keys
+
+    return {"passes": repr(bool(res.passes)), "worst_lane": repr(res.worst.lane) if res.worst is not None else "None",
+            "margin": repr(float(res.worst.margin)) if res.worst is not None else "None",
+            "target_keys": repr(sorted(target_keys(cfg).items()))}
 
 
 def time_values(t) -> dict:
@@ -92,7 +108,7 @@ def record_configs() -> dict:
         def one(cfg=cfg):
             res = run_link(cfg)
             d = {"lanes": repr(res.lanes.logical_to_physical), "active": res.lanes.active_width,
-                 "skew": digest(res.skew_ps)}
+                 "skew": digest(res.skew_ps), "link": link_values(cfg, res)}
             for r in res.stat:
                 d[f"stat/{r.lane}"] = stat_values(r)
             for t in res.time:
@@ -177,7 +193,8 @@ def record_synthetic() -> dict:
     for name, cfg in cases.items():
         def one(cfg=cfg):
             res = run_link(cfg)
-            d = {"lanes": repr(res.lanes.logical_to_physical), "budget": repr(ForwardedClock(cfg).residual_sigma_s())}
+            d = {"lanes": repr(res.lanes.logical_to_physical), "budget": repr(ForwardedClock(cfg).residual_sigma_s()),
+                 "link": link_values(cfg, res)}
             for r in res.stat:
                 d[f"stat/{r.lane}"] = stat_values(r)
             for t in res.time:

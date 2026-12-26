@@ -57,6 +57,20 @@
 3. **Touchstone 路径只测过合成文件**(`tests/test_channel.py`:无损 4 端口、有损 + 直流补齐、单端 6 端口、差分 16 端口 4 lane(0.17.3,Halo@6516f1c 起不用先拆)、有损 50 GHz 截断 + 直通与耦合项的带外延拓);没有真实封装 S 参数文件。接口留着,数据没有。
    延拓是外推(直通按最后十倍频的斜率,耦合沿直通的衰减):合成文件上剩 0.005 UI 的直通延拓误差;真实文件的带外行为未知,文件带宽低于 4 × Nyquist 时把这一项列进该链路的不确定度。
 
+4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
+   红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
+   main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
+
+5. **第七次体检的余项**(2026-12-26,A 组「指纹守卫」0.18.2 已做;下面三组未做):
+   - **构建(有期限)**:`pyproject.toml` 的 `license = { text = "MIT" }` 已被 setuptools 弃用,CI 每次提示 2027-02-18 后不再支持 → 改 SPDX 字符串并抬 setuptools 下限。
+   - **测试**:x5 判定(0.643 UI,差 0.007)在套件里只有 `test_statistical.py:92` 的 0.647 ± 0.01,跨过 0.65 的目标线;其余模块判定只靠 examples-full。
+     前端翻转带宽无测试;reach 测试网格跳过 50 mm(2.00× 的边);字面量守卫查 1e-27 / 0.75 而不查 1e-15 / 0.65;铁律 3 的 1e-6 点不看簇数;
+     两处 0.0 == 0.0 的空洞断言;0.17–0.18 新功能(`mask_criterion` JSON / GUI、`clock_scheme` 报表、`source_of` survey 分支)缺直接测试。
+   - **文档**:`cairn/architecture-invariants.md:27` 铁律 2 的论证(「186 fs、错一个数量级」)在 bundled 链路上只差约 5 %(ρ 0 / 1:385.4 / 365.6 fs);
+     `cairn/receiver.md:83` 说前端翻转带宽 1e-15 下未重算,与 P2 #2 的重扫矛盾;约 15 处 1e-27 / 0.18.0 前的数没标历史、0.65 UI 仍写「未核实」、一个死测试名、代码里三处「survey」字样。
+   - **记录与杂项**:P3 #5 已过时(0.13.9 做了逐行配对);两个工具 docstring 过时;`docs/USAGE.md` 的 vendor_check 命令缺 spec_sources;
+     `.gitignore` 漏 before/after.json 等;examples-full 的 push 路径过滤漏了自己;原始两份剖面不对 pin 核对。
+
 ## P3 — 能力扩展
 
 1. 串扰:NEXT 的反向 lane 相位 0.14.9 起默认取 8 个相位里最差的(示例 08:边缘 lane 眼宽随相位只差 ≤ 0.0015 UI;1e-27 时 ≤ 0.0011);回程模块时钟相对本模块的漂移(相位随时间走)没有建模;

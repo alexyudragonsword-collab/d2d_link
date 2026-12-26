@@ -4,6 +4,22 @@
 
 ---
 
+## [0.18.2] — 2026-12-26 — 第七次体检 A 组:指纹守卫的洞(指纹格式变,数值不变)
+
+- **合并的豁免洞(0.18.1 引入)**:`fingerprint_walk` 曾让「合并进来的提交有一个带标记」就算整个合并带 —— 第四次体检关掉的「一个标记豁免整段」又按合并粒度打开了。
+  现在范围是 base..head 的**每个非合并提交**(`rev-list --no-merges`),合并提交本身不判,合并进来的提交逐个裁定。
+- **逐提交与自己的父提交比**:此前从 base 开始依次比,落后于 main 的 PR 会被算上 main 期间动的数(误红);现在每个提交只和它的父提交比,已知的 base / head 指纹复用。
+- **标记只认标题**:正则此前搜整段提交说明,6320ed7 的正文引用了工具自己的报错「… carries (numbers-move)」,被当成带标记(3f621f1 因此算带)。
+- **超过 `--max-walk` 的混合范围变红**:此前只打一行 warning、job 绿。
+- **指纹记判定**:每 lane 加 `passes`、`margin`、`target_ber`、`target.<名>` =(值, 出处);每条链路加 `link`(passes、最差 lane、裕度、各目标的表 key)。
+  体检时在 x1 上把眼宽目标改到 0.80 UI,判定翻成不过而指纹逐位相同;现在这类改动必须带标记。本提交因此带 `(numbers-move:`:指纹 3597 → 4265 个值,新增的 668 个全是新键(`None -> 值`),原有的 3597 个逐位相同。
+- **CI**:PR 的 `labeled` / `unlabeled` 会重跑,`numbers-move` 标签真的能用;force-push 时按 SHA 取回旧 head 做 base(此前在 main 上退回 `HEAD^`,只比最后一个提交)。
+- **测试**:合并带进来的提交逐个判(带标记 + 不带标记且动了数 → 红、点名)、只认标题、落后 PR 不误红、超限变红、CLI(`--head`、`--labels null`、`::error::` 与退出码)、指纹记判定与目标。
+- **文档**:`cairn/architecture-invariants.md` 写明 CI 怎么守铁律 6;`cairn/engineering-pitfalls.md` 新节记 CI 守卫的七个坑;CONTRIBUTING 改为「标题带标记、合并提交不用带」。
+  ROADMAP 加 P2 #4(main 无分支保护,要所有者开)与 P2 #5(体检 B / C / D 组余项)。
+
+---
+
 ## [0.18.1] — 2026-12-25 — 指纹检查认得合并进来的 PR
 
 - PR #5 合并后,main 上合并提交 84b4547 的 push 跑在指纹检查上红了:「1205 values moved and no commit in the range carries (numbers-move)」。

@@ -7,6 +7,9 @@ on:
   push:
     branches: ["**"]
   pull_request:
+    # labeled / unlabeled: adding the numbers-move label re-runs the PR with the
+    # label in its payload (a re-run reuses the old payload; seventh health check)
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 concurrency:
@@ -123,12 +126,12 @@ jobs:
   # means the same machine and library versions: a committed baseline would
   # differ in the last bits between machines) and compared. On a pull request
   # the base is the PR's base commit and the escape hatch is "(numbers-move" in
-  # the PR's commits (since 0.18.0) or the label `numbers-move`; on a push the
-  # base is the previous head of the branch (a
-  # first push or a force-push: the merge base with main) and the escape hatch
-  # is "(numbers-move" in the message of any commit the push brings (a merge
-  # commit counts when a commit it merges in carries it, 0.18.1). Either
-  # way the diff is kept as an artifact for the CHANGELOG to explain.
+  # the subjects of the PR's commits or the label `numbers-move`; on a push the
+  # base is the previous head of the branch (a force-push: that old head,
+  # fetched by SHA; a first push: the merge base with main) and the escape
+  # hatch is "(numbers-move" in the subject of every commit that moves numbers
+  # (merged-in PR commits are judged one by one, 0.18.2). Either way the diff
+  # is kept as an artifact for the CHANGELOG to explain.
   fingerprint:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -148,8 +151,8 @@ jobs:
         run: python tools/fingerprint.py record head.json
       - name: Pick the base
         id: base
-        # PR: its base. Push: the previous head. A new branch's first push or a
-        # force-push (before unreachable) compares with the merge base on main
+        # PR: its base. Push: the previous head (after a force-push fetched by
+        # SHA). A new branch's first push compares with the merge base on main
         # -- never skipped silently; no base at all is an error
         run: |
           before="${{ github.event.before }}"
@@ -157,6 +160,13 @@ jobs:
             sha="${{ github.event.pull_request.base.sha }}"
           elif [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$before^{commit}" 2>/dev/null; then
             sha="$before"
+          elif [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] && git fetch --no-tags origin "$before" >/dev/null 2>&1; then
+            # a force-push: the old head is unreachable from the new one but still
+            # fetchable by SHA; comparing with it judges every rewritten commit
+            # (falling through to the merge base on main judged only HEAD^..HEAD;
+            # seventh health check)
+            sha="$before"
+            echo "::notice::force-push: comparing with the previous head $sha"
           else
             git fetch --no-tags origin main >/dev/null 2>&1 || true
             sha="$(git merge-base HEAD origin/main 2>/dev/null || true)"
@@ -182,11 +192,12 @@ jobs:
           python tools/fingerprint.py compare base.json head.json > diff.txt || true
           cat diff.txt
           # A moved range is settled commit by commit (tools/fingerprint_walk.py):
-          # unmarked range -> red; every commit marked -> green; mixed -> each
-          # commit is fingerprinted and an unmarked one that moved numbers is
-          # named and fails. Until 0.13.10 one marked commit waived the whole
-          # push (fourth health check). The marker is "(numbers-move" followed
-          # by ")", ":" or "," in a commit message, or the PR label.
+          # every non-merge commit of base..head (merged-in PR commits included)
+          # is judged against its own parent; unmarked range -> red, every commit
+          # marked -> green, mixed -> an unmarked commit that moved numbers is
+          # named and fails, and a mixed range over --max-walk fails. The marker
+          # is "(numbers-move" followed by ")", ":" or "," in the commit SUBJECT
+          # (0.18.2), or the PR label.
           python tools/fingerprint_walk.py --base "$BASE" --head "$RANGE_HEAD" --base-json base.json --head-json head.json --labels "$PR_LABELS"
       - uses: actions/upload-artifact@v4
         if: always()

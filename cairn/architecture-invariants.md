@@ -65,4 +65,11 @@ authoring_mode: ai_generated
 ## 6 数值指纹
 
 - 怎么守:`tools/fingerprint.py record / compare`(Halo 方法);`tests/test_fingerprint.py` 保证 compare 能抓到任何一处变化、
-  引擎两次运行逐位相同。重构 PR 必须附 compare 输出。
+  引擎两次运行逐位相同。重构 PR 必须附 compare 输出。0.18.2 起指纹也记判定:每 lane 的 passes、margin、target_ber、各目标的
+  (值, 出处),每条链路的 passes、最差 lane、裕度与各目标的表 key —— 此前改一个目标或判定规则,判定翻了指纹仍逐位相同(第七次体检)。
+- CI 里怎么守(`.github/workflows/ci.yml` 的 fingerprint job + `tools/fingerprint_walk.py`):同一台 runner 上记 base 与 head 两份指纹比较。
+  base:PR 用它的 base;push 用上一个 head(force-push 时按 SHA 取回旧 head);新分支首推用与 main 的 merge base。
+  动了数时逐提交裁定:范围是 base..head 里**每个非合并提交**(合并进来的 PR 提交也逐个算,合并提交本身不判),
+  每个提交与**它自己的父提交**比;不带标记却动了数的提交被点名、job 红;混合范围超过 `--max-walk`(12)也红。
+  标记只认提交**标题**里的 `(numbers-move` 后接 `)`、`:`、`,`;PR 也可以加标签 `numbers-move`(0.18.2 起 `labeled` 会重跑)。
+- 边界:main 没有分支保护时,红的 PR 照样能合并、也能绕过 PR 直接推 —— 那次推送自己的 push 检查仍会判,但挡不住(ROADMAP P2 #4)。

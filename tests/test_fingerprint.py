@@ -67,80 +67,147 @@ def test_fingerprint_walk_names_the_unmarked_commit_that_moved():
     spec.loader.exec_module(w)
     fps = {"base": {"x": 1}, "a": {"x": 1}, "b": {"x": 2}, "c": {"x": 3}}
     rec = lambda sha, out: fps[sha]                                       # noqa: E731
-    ok, _ = w.settle("base", fps["base"], fps["base"], [], 12, rec, ["a"], lambda s: False)
-    assert ok                                                             # nothing moved
-    ok, _ = w.settle("base", fps["base"], fps["c"], [], 12, rec, ["a", "b", "c"], lambda s: False)
-    assert not ok                                                         # moved, nothing marked
-    ok, _ = w.settle("base", fps["base"], fps["c"], [], 12, rec, ["a", "b", "c"], lambda s: True)
-    assert ok                                                             # every commit marked
-    ok, msgs = w.settle("base", fps["base"], fps["c"], [], 12, rec, ["a", "b", "c"], lambda s: s == "b")
+    up = {"a": "base", "b": "a", "c": "b"}.get                            # a linear chain: each commit's parent
+
+    def settle(head, shas, is_marked, labels=(), max_walk=12):
+        return w.settle("base", fps["base"], fps[head], list(labels), max_walk, rec, shas, is_marked, up)
+
+    assert settle("base", ["a"], lambda s: False)[0]                      # nothing moved
+    assert not settle("c", ["a", "b", "c"], lambda s: False)[0]           # moved, nothing marked
+    assert settle("c", ["a", "b", "c"], lambda s: True)[0]                # every commit marked
+    ok, msgs = settle("c", ["a", "b", "c"], lambda s: s == "b")
     assert not ok and any("error: c" in m for m in msgs)                  # b says so, c does not
-    ok, msgs = w.settle("base", fps["base"], fps["c"], [], 12, rec, ["a", "b", "c"], lambda s: s in ("b", "c"))
+    ok, msgs = settle("c", ["a", "b", "c"], lambda s: s in ("b", "c"))
     assert ok and any(m.startswith("a unmarked: 0") for m in msgs)        # a moved nothing
-    assert w.settle("base", fps["base"], fps["c"], ["numbers-move"], 12, rec, ["a"], lambda s: False)[0]
+    assert settle("c", ["a"], lambda s: False, labels=["numbers-move"])[0]
+    ok, msgs = settle("c", ["a", "b", "c"], lambda s: s == "b", max_walk=2)
+    assert not ok and msgs[0].startswith("error: 3 commits")              # passed with a warning until 0.18.2
     assert w.MARKER.search("x (numbers-move: why)") and not w.MARKER.search("no numbers-move needed")
 
 
-def test_fingerprint_walk_reads_a_pull_requests_own_commits(tmp_path):
-    """On a pull request CI checks out GitHub's synthetic merge commit; its
-    first parent is the base, so base..HEAD is that unmarked merge alone and
-    a marked PR failed (PR #5, 0.18.0). With --head set to the PR's head the
-    range is the PR's commits and their markers count."""
-    import subprocess
 
+def _walk_module():
     from conftest import REPO
 
     spec = importlib.util.spec_from_file_location("fingerprint_walk", REPO / "tools" / "fingerprint_walk.py")
     w = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(w)
+    return w
+
+
+def _git_repo(tmp_path):
+    import subprocess
 
     def git(*a):
         return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True,
                               capture_output=True, text=True).stdout.strip()
 
     git("init", "-q", "-b", "main")
+    return git
+
+
+def test_fingerprint_walk_judges_every_commit_a_merge_brings_in(tmp_path):
+    """0.18.1 counted a merge as marked when any one commit it brought in was:
+    a marked commit and an unmarked one that also moved numbers merged
+    together passed (seventh health check). Since 0.18.2 the range is every
+    non-merge commit of base..head -- on a PR's synthetic merge and on main's
+    merge alike -- and each is judged against its own parent."""
+    w = _walk_module()
+    git = _git_repo(tmp_path)
     git("commit", "-q", "--allow-empty", "-m", "base")
     base = git("rev-parse", "HEAD")
     git("checkout", "-q", "-b", "feat")
     git("commit", "-q", "--allow-empty", "-m", "Re-export the profiles (numbers-move, issue #4)")
-    pr_head = git("rev-parse", "HEAD")
-    git("checkout", "-q", "--detach", base)
-    git("merge", "-q", "--no-ff", "-m", f"Merge {pr_head} into {base}", pr_head)    # what actions/checkout gives a PR
-    merge = git("rev-parse", "HEAD")
-    assert w.commits(base, "HEAD", cwd=tmp_path) == [merge]
-    assert w.marked(merge, cwd=tmp_path)            # since 0.18.1 a merge reads the commits it brings in (0.18.0: unmarked)
-    assert w.commits(base, pr_head, cwd=tmp_path) == [pr_head] and w.marked(pr_head, cwd=tmp_path)
-
-
-def test_fingerprint_walk_trusts_the_markers_a_merge_commit_brings_in(tmp_path):
-    """Merging a PR onto main puts one merge commit on main's first-parent
-    line, titled after the PR; main's push run saw only that and went red on
-    PR #5's merge 84b4547 (0.18.1). A merge counts as marked when a commit it
-    brings in is, and not when none is."""
-    import importlib.util
-    import subprocess
-
-    from conftest import REPO
-
-    spec = importlib.util.spec_from_file_location("fingerprint_walk", REPO / "tools" / "fingerprint_walk.py")
-    w = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(w)
-
-    def git(*a):
-        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    git("init", "-q", "-b", "main")
-    git("commit", "-q", "--allow-empty", "-m", "base")
-    base = git("rev-parse", "HEAD")
-    for branch, msg in (("feat/moves", "Re-export the profiles (numbers-move, issue #4)"), ("feat/quiet", "Fix a typo")):
-        git("checkout", "-q", "-b", branch, base)
-        git("commit", "-q", "--allow-empty", "-m", msg)
+    a = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "Tidy the docs")
+    b = git("rev-parse", "HEAD")
     git("checkout", "-q", "main")
-    git("merge", "-q", "--no-ff", "-m", "Merge pull request #5 from feat/moves", "feat/moves")
-    moved = git("rev-parse", "HEAD")
-    git("merge", "-q", "--no-ff", "-m", "Merge pull request #6 from feat/quiet", "feat/quiet")
-    quiet = git("rev-parse", "HEAD")
-    assert w.commits(base, "HEAD", cwd=tmp_path) == [moved, quiet]          # main's first-parent line: the merges
-    assert w.marked(moved, cwd=tmp_path) and not w.marked(quiet, cwd=tmp_path)
-    assert not w.marked(base, cwd=tmp_path)                                  # a plain commit: its own message only
+    git("merge", "-q", "--no-ff", "-m", "Merge pull request #5 from feat", "feat")
+    merge = git("rev-parse", "HEAD")
+    assert w.commits(base, "HEAD", cwd=tmp_path) == [a, b] == w.commits(base, b, cwd=tmp_path)
+    is_marked, up = (lambda s: w.marked(s, cwd=tmp_path)), (lambda s: w.parent(s, cwd=tmp_path))
+    assert is_marked(a) and not is_marked(b) and not is_marked(merge)
+    for b_moves, verdict in ((True, False), (False, True)):
+        fps = {base: {"x": 1}, a: {"x": 2}, b: {"x": 3 if b_moves else 2}}
+        fps[merge] = fps[b]
+        ok, msgs = w.settle(base, fps[base], fps[merge], [], 12, lambda s, out: fps[s], w.commits(base, "HEAD", cwd=tmp_path),
+                            is_marked, up, known={merge: fps[merge]})
+        assert ok is verdict, msgs
+        assert (f"error: {b[:7]}" in " ".join(msgs)) is b_moves
+
+
+def test_fingerprint_walk_reads_the_subject_only(tmp_path):
+    """The marker searched the whole message, and 6320ed7's body quoting the
+    walk's own error ("... carries (numbers-move)") marked it (seventh health
+    check). Only the subject line counts since 0.18.2."""
+    w = _walk_module()
+    git = _git_repo(tmp_path)
+    git("commit", "-q", "--allow-empty", "-m", "CI fix", "-m", 'it failed with "no commit carries (numbers-move)"')
+    quoted = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "Re-export (numbers-move, issue #4)", "-m", "body")
+    subject = git("rev-parse", "HEAD")
+    assert not w.marked(quoted, cwd=tmp_path) and w.marked(subject, cwd=tmp_path)
+
+
+def test_fingerprint_walk_blames_no_commit_for_what_main_moved(tmp_path):
+    """A PR branched from an older main: comparing its commits with main's
+    newer tip charged them with main's own move (a false red; seventh health
+    check). Each commit is judged against its own parent since 0.18.2."""
+    w = _walk_module()
+    git = _git_repo(tmp_path)
+    git("commit", "-q", "--allow-empty", "-m", "x")
+    x = git("rev-parse", "HEAD")
+    git("checkout", "-q", "-b", "feat")
+    git("commit", "-q", "--allow-empty", "-m", "Move y (numbers-move, why)")
+    a = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "Docs only")
+    b = git("rev-parse", "HEAD")
+    git("checkout", "-q", "main")
+    git("commit", "-q", "--allow-empty", "-m", "Main moves x (numbers-move, other PR)")
+    y = git("rev-parse", "HEAD")
+    git("checkout", "-q", "--detach", y)
+    git("merge", "-q", "--no-ff", "-m", "synthetic merge", b)
+    merge = git("rev-parse", "HEAD")
+    fps = {x: {"x": 1, "y": 0}, y: {"x": 2, "y": 0}, a: {"x": 1, "y": 1}, b: {"x": 1, "y": 1}, merge: {"x": 2, "y": 1}}
+    shas = w.commits(y, b, cwd=tmp_path)
+    assert shas == [a, b]
+    ok, msgs = w.settle(y, fps[y], fps[merge], [], 12, lambda s, out: fps[s], shas, lambda s: w.marked(s, cwd=tmp_path),
+                        lambda s: w.parent(s, cwd=tmp_path), known={merge: fps[merge]})
+    assert ok, msgs
+
+
+def test_fingerprint_walk_cli(tmp_path, capsys):
+    """The CLI CI calls: --head picks the PR's commits, --labels may be the
+    JSON null a push gives, a failure prints ::error:: and exits 1."""
+    w = _walk_module()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = _git_repo(repo)
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    git("commit", "-q", "--allow-empty", "-m", "Moves (numbers-move, x)")
+    marked_head = git("rev-parse", "HEAD")
+    git("commit", "-q", "--allow-empty", "-m", "Moves silently")
+    (tmp_path / "b.json").write_text('{"v": 1}')
+    (tmp_path / "h.json").write_text('{"v": 2}')
+    args = ["--base-json", str(tmp_path / "b.json"), "--head-json", str(tmp_path / "h.json"), "--repo", str(repo),
+            "--labels", "null"]
+    assert w.main(["--base", "HEAD~2", "--head", marked_head, *args]) == 0
+    assert w.main(["--base", "HEAD~1", *args]) == 1
+    assert "::error::" in capsys.readouterr().out
+
+
+def test_fingerprint_records_the_verdict_and_its_targets(fp):
+    """Seventh health check: with a stricter eye-width target the verdict
+    flipped while every recorded value stayed bit-identical. The verdict,
+    the margin and each target with its source are recorded since 0.18.2."""
+    import dataclasses
+
+    from d2d_link.config import TargetConfig
+
+    cfg = LinkConfig(clocking=ClockingConfig(pll_profile=PROFILE), sim=SimConfig(stat_phase_points=16))
+    a = fp.stat_values(run_statistical(cfg))
+    b = fp.stat_values(run_statistical(dataclasses.replace(cfg, target=TargetConfig(eye_width_ui=0.99))))
+    moved = {k for k in a if a[k] != b[k]}
+    assert {"passes", "margin", "target.eye_width_ui"} <= moved
+    assert not moved & {"eye_width_ui", "eye_height_v", "ber", "bathtub"}            # the eye itself did not move
+    assert a["target.eye_width_ui"] == repr((0.65, "spec"))
