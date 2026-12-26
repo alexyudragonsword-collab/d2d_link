@@ -4,6 +4,20 @@
 
 ---
 
+## [0.18.3] — 2026-12-26 — 第七次体检 D 组:构建与记录(不动数)
+
+- **构建(有期限)**:`pyproject.toml` 的 `license = { text = "MIT" }` 改为 SPDX 字符串 `license = "MIT"`,setuptools 下限 64 → 77(SPDX 写法要 77)。
+  旧写法 CI 每次提示「2027-02-18 后不再支持」;新 wheel 的元数据是 `License-Expression: MIT`,构建不再有弃用提示。
+- **原始剖面也核对 pin**:`tools/export_profile_to_nyquist.py --raw` 按 `pllsim export --clock-profile` 的写法重导 f0/2 文件;CI 的 vendor-drift 改为 `--check --raw`,
+  四份剖面都和 pll_simulator@9f9c967 的新导出比(此前只比 `_to16g` 两份,原始两份仍被示例 10 与三个测试读)。本地:v0.9.7 上四份都相同;对 00e48a2 检出则报两份 Wu 不同(检测有效)。
+- **记录有了测试**:`tests/test_records.py` 守 AGENTS.md ≤ 65 行、LOG 新条目在顶且每条 ≤ 20 行、pyproject / 包 / CHANGELOG 版本一致。LOG 里唯一超长的 10 月旧条目(段 3,22 行)合并两处折行到 20 行,文字不变。
+- **过时的说法**:ROADMAP P3 #5 的「逐行配对未做」(0.13.9 已做;改为剩下的是历史数误报);`vendor_check.py` 与 `export_profile_to_nyquist.py` 的 docstring 写的 CI 行为;
+  `docs/USAGE.md` 的 vendor_check 命令补 `spec_sources=...`;README 的 spec / vendor 两行与 pyproject 注释补上 vendored 的 spec_sources 表。
+- **杂项**:`.gitignore` 补文档里出现的临时名(before / after / a / b / head / base `.json`、`diff.txt`、`new/`);examples-full 的 push 路径过滤补上它自己的 workflow 文件。
+- ROADMAP P2 #5 去掉 D 组。
+
+---
+
 ## [0.18.2] — 2026-12-26 — 第七次体检 A 组:指纹守卫的洞(指纹格式变,数值不变)
 
 - **合并的豁免洞(0.18.1 引入)**:`fingerprint_walk` 曾让「合并进来的提交有一个带标记」就算整个合并带 —— 第四次体检关掉的「一个标记豁免整段」又按合并粒度打开了。

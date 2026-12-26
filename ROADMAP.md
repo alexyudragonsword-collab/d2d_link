@@ -61,15 +61,12 @@
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
 
-5. **第七次体检的余项**(2026-12-26,A 组「指纹守卫」0.18.2 已做;下面三组未做):
-   - **构建(有期限)**:`pyproject.toml` 的 `license = { text = "MIT" }` 已被 setuptools 弃用,CI 每次提示 2027-02-18 后不再支持 → 改 SPDX 字符串并抬 setuptools 下限。
+5. **第七次体检的余项**(2026-12-26,A 组「指纹守卫」0.18.2、D 组「构建与记录」0.18.3 已做;下面两组未做):
    - **测试**:x5 判定(0.643 UI,差 0.007)在套件里只有 `test_statistical.py:92` 的 0.647 ± 0.01,跨过 0.65 的目标线;其余模块判定只靠 examples-full。
      前端翻转带宽无测试;reach 测试网格跳过 50 mm(2.00× 的边);字面量守卫查 1e-27 / 0.75 而不查 1e-15 / 0.65;铁律 3 的 1e-6 点不看簇数;
      两处 0.0 == 0.0 的空洞断言;0.17–0.18 新功能(`mask_criterion` JSON / GUI、`clock_scheme` 报表、`source_of` survey 分支)缺直接测试。
    - **文档**:`cairn/architecture-invariants.md:27` 铁律 2 的论证(「186 fs、错一个数量级」)在 bundled 链路上只差约 5 %(ρ 0 / 1:385.4 / 365.6 fs);
      `cairn/receiver.md:83` 说前端翻转带宽 1e-15 下未重算,与 P2 #2 的重扫矛盾;约 15 处 1e-27 / 0.18.0 前的数没标历史、0.65 UI 仍写「未核实」、一个死测试名、代码里三处「survey」字样。
-   - **记录与杂项**:P3 #5 已过时(0.13.9 做了逐行配对);两个工具 docstring 过时;`docs/USAGE.md` 的 vendor_check 命令缺 spec_sources;
-     `.gitignore` 漏 before/after.json 等;examples-full 的 push 路径过滤漏了自己;原始两份剖面不对 pin 核对。
 
 ## P3 — 能力扩展
 
@@ -81,7 +78,8 @@
    GUI 本身还没有的:多用户共享(缓存与 worker 没按用户隔离)、真实 bump map(平面图是一维物理编号)、深色主题(有意不做)。
 
 5. **第三次体检的余项**(0.13.3 处理了第二邻 `source: model`、NEXT K_b、dB 旋钮步长、`run_examples` 的 skip、`accept` 闸门):
-   `accept` 闸门在段 15 的转换上 106 → 28 条,剩下的是同块里别的示例数巧合与行对齐失败("→ ?"),不是历史数;再降要按示例逐行配对,未做。
+   `accept` 闸门:逐行配对 0.13.9 已做(CHANGELOG 0.13.9)。剩下的误报主要是文档里新旧值并列的历史数(「1e-27 时 …」「0.18.0 前 …」)和巧合的小数:
+   0.17.0 的 BER 改动一次 593 条、0.18.0 的剖面重导 25 条,逐条核过后用 `--force`。闸门认不出「标为历史」的旧值,要再降就得让它识别这类标注,未做。
    NEXT 的 κ(1 + ε_eff/ε_r)/4 是与本库 FEXT 估计自洽的式子,未对照 Johnson & Graham 原文。
    有意不做:光标窗读满 512 UI(眼变 ≤ 0.18 mV / 1e-4 UI,模块运行 18 → 75 s,段 15 量过);verdict 瓷砖的判定用的就是 `StatResult.passes` 的同一组比较(查过,等价)。
 

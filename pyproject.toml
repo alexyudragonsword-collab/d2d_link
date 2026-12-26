@@ -1,14 +1,15 @@
 [build-system]
-requires = ["setuptools>=64"]
+# 77: the SPDX `license = "MIT"` string; the TOML-table form is unsupported after 2027-02-18
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "d2d-link"
-version = "0.18.2"
+version = "0.18.3"
 description = "Behavioural simulation of die-to-die / UCIe short-reach parallel links: forwarded-clock jitter tracking, multi-lane, statistical BER to 1e-27"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
@@ -31,8 +32,9 @@ d2d-link-gui = "d2d_link.gui:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-# the specification table, the model presets and the bundled clock profiles
-# travel with the package (configs name them as data/...)
+# the model presets, the bundled clock profiles and the vendored UCIe table
+# (vendor/spec_sources, since 0.16.0) travel with the package (configs name
+# the profiles as data/...)
 d2d_link = ["data/spec/*.yaml", "data/clock_profiles/*.yaml", "gui/assets/*.css", "gui/assets/*.js", "vendor/spec_sources/data/*.yaml", "vendor/spec_sources/legacy_keys/*.yaml"]
 
 [tool.pytest.ini_options]

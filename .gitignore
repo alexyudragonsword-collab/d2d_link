@@ -11,3 +11,13 @@ dist/
 htmlcov/
 # fingerprints are recorded per machine, never committed
 fingerprint*.json
+# the scratch names the docs use: fingerprint before / after (CONTRIBUTING),
+# a / b (docs/USAGE.md), CI's head / base / diff, run_examples --save new/
+before.json
+after.json
+a.json
+b.json
+head.json
+base.json
+diff.txt
+/new/
