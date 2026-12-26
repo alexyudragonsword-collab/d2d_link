@@ -89,7 +89,7 @@ if plt is not None:
     for name, rows in results.items():
         axes[0].plot([r for r, _, _ in rows], [1e3 * m.eye_height_v for _, m, _ in rows], "o-", label=name)
         axes[1].plot([r for r, _, _ in rows], [m.eye_width_ui for _, m, _ in rows], "o-", label=name)
-    # each rate's own target (spec.survey_tiered may give a tiered mask); today one value
+    # each rate's own target: the table tiers the eye width (0.75 UI to 16 GT/s, 0.65 above) and the raw BER
     for name, rows in results.items():
         axes[0].step([r for r, _, _ in rows], [m.targets["eye_height_mv"][0] for _, m, _ in rows], where="mid",
                      color="r", ls="--", lw=0.8, label="target" if name == "standard" else None)

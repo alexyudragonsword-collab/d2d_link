@@ -64,7 +64,7 @@ authoring_mode: ai_generated
 - 走错的一步:以为 BER 对相位以 1 UI 为周期、可以把浴盆当环形找最宽开眼区 —— 实现后 ber[−0.5] = 0、ber[+0.5] = 0.5。
   BER 是判决**本符号**的误码率,偏一个 UI 采到邻符号就是 0.5,不周期。
 - 改法:`bathtub_around_the_eye` —— 开眼区碰到窗口边就向该侧再扩 0.5 UI(每侧最多一次);未触边的配置逐位不变。
-  `tests/test_statistical.py::test_bathtub_window_follows_a_flat_topped_eye`。
+  `tests/test_statistical.py::test_bathtub_window_follows_the_eye_wherever_the_reference_sits`。
 
 ## Touchstone 文件没有直流点(段 6,2026-10-13)
 

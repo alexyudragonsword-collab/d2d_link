@@ -61,10 +61,8 @@
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
 
-5. **第七次体检的余项**(2026-12-26,A 组「指纹守卫」0.18.2、D 组「构建与记录」0.18.3、B 组「测试」0.18.4 已做;下面是余项):
+5. **第七次体检的余项**(2026-12-26,A 组「指纹守卫」0.18.2、D 组「构建与记录」0.18.3、B 组「测试」0.18.4、C 组「文档」0.18.5 已做;下面是余项):
    - **测试(余下一项)**:`tests/test_structure.py::test_causal` 跳过 x64 spare(2 mm 线的 LC 延时短于 1 UI 的保护窗),先进封装的因果性没人测;要换一个不靠 1 UI 窗的到达判据。
-   - **文档**:`cairn/architecture-invariants.md:27` 铁律 2 的论证(「186 fs、错一个数量级」)在 bundled 链路上只差约 5 %(ρ 0 / 1:385.4 / 365.6 fs);
-     `cairn/receiver.md:83` 说前端翻转带宽 1e-15 下未重算,与 P2 #2 的重扫矛盾;约 15 处 1e-27 / 0.18.0 前的数没标历史、0.65 UI 仍写「未核实」、一个死测试名、代码里三处「survey」字样。
 
 ## P3 — 能力扩展
 

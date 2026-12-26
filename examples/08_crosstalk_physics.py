@@ -17,7 +17,7 @@ dataclass replace, never a loose number:
    2 tau_c apart with the backward coefficient K_b = kappa (1 + eps_eff/eps_r) / 4
    (both couplings add at the near end; until 0.13.2 it was kappa / 4).
 3. **A file.** A single-ended 2N-port Touchstone extraction carries its own
-   coupling terms. Lacking a real one (ROADMAP P1 #2), a synthetic 3-lane
+   coupling terms. Lacking a real one (ROADMAP P2 #3), a synthetic 3-lane
    file is written here from the analytic line's own transfer and the
    analytic FEXT shape at -20 dB, read back through ``channel.xtalk:
    touchstone`` and compared with the analytic path on the same numbers:

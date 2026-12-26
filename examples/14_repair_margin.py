@@ -1,4 +1,4 @@
-"""Example 14: what the x16 repair module's thin margin rests on.
+"""Example 14: what the x16 repair module's margin rests on (thin at 1e-27, not at 1e-15).
 
 Example 13 finds the thinnest pass among the bundled configs:
 ``configs/standard_32g_x16_repair.yaml`` (x16, physical lane 5 dead, the
