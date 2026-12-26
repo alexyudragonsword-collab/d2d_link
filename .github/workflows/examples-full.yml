@@ -26,6 +26,7 @@ on:
       - "src/d2d_link/data/**"
       - "pyproject.toml"
       - "tools/**"
+      - ".github/workflows/examples-full.yml"
   schedule:
     # weekly: numpy / scipy updates move numbers too
     - cron: "41 3 * * 1"

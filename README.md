@@ -118,8 +118,8 @@ grep "source: survey" src/d2d_link/vendor/spec_sources/data/ucie.yaml
 | `src/d2d_link/clock/` | 剖面读取、**前向时钟模型**(发端 PLL、本地 PLL、树、跟踪器;闭式预算 + 逐符号合成) |
 | `src/d2d_link/channel/` | 解析 RLGC 走线 / Touchstone → 脉冲响应;FEXT / NEXT 串扰脉冲;收端前端与噪声整形(段 7) |
 | `src/d2d_link/engine/` | 统计引擎(主)、时域引擎(校核)、lane 映射与修复、链路判定 |
-| `src/d2d_link/spec/`、`src/d2d_link/data/` | 规范数字表的读取;规范表、模型预设与随库的时钟剖面(package data,配置里仍写 `data/...`) |
-| `src/d2d_link/vendor/` | Halo_Serdes 的 S 参数读法 / RLGC / 响应转换,pll_simulator 的相噪合成与积分;完整 SHA 钉住,`tools/vendor_check.py` 守 |
+| `src/d2d_link/spec/`、`src/d2d_link/data/` | 规范数字表的读取(垫片,0.16.0 起读 vendored 的 spec_sources 表);模型预设与随库的时钟剖面(package data,配置里仍写 `data/...`) |
+| `src/d2d_link/vendor/` | Halo_Serdes 的 S 参数读法 / RLGC / 响应转换,pll_simulator 的相噪合成与积分,spec_sources 的 UCIe 表与读取器;完整 SHA 钉住,`tools/vendor_check.py` 守 |
 | `src/d2d_link/report.py`、`src/d2d_link/gui/` | 时序预算报表(dict / Markdown / 敏感性);浏览器 GUI(Dash,零仿真逻辑) |
 | `tools/` | `fingerprint.py`(`fingerprint_walk.py` 在 CI 里逐提交归属数字变动)、`example_drift.py`、`run_examples.py`、`vendor_check.py`、`budget_report.py`(报表的 CLI)、`export_profile_to_nyquist.py`(pll_simulator 剖面算到 16 GHz) |
 | `cairn/` | 项目知识:铁律论证、前向时钟、双引擎、串扰、收端、规范来源、坑;`LOG.md` 每轮数字与被推翻的判断 |

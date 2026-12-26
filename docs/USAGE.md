@@ -87,4 +87,4 @@ d2d-link-gui configs/standard_32g_x5_coupled.yaml --also sensitivity,rate_sweep 
 | `python tools/run_examples.py --save new/` 然后 `python tools/example_drift.py compare new/` | 全尺寸输出与 `examples/expected/` 逐行比,列出文档里仍引用旧值的行 |
 | `python tools/fingerprint.py record a.json` / `compare a.json b.json` | 重构前后逐位比对(铁律 6) |
 | `python tools/budget_report.py configs/x.yaml [-o x.md] [--json x.json]` | 时序预算报表:逐项抖动(fs / UI)、目标与来源、串扰参数、逐 lane 眼与裕度 |
-| `python tools/vendor_check.py --strict --siblings Halo_Serdes=... pll_simulator=...` | vendored 文件与钉住的上游一致 |
+| `python tools/vendor_check.py --strict --siblings Halo_Serdes=... pll_simulator=... spec_sources=...` | vendored 文件与钉住的上游一致(三个上游都要给,缺一个 `--strict` 就报跳过) |

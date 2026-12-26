@@ -16,7 +16,11 @@ tool. The file reads like any profile; above its last point, which is now
 fs/2, nothing is integrated.
 
 It needs a pll_simulator checkout (``--pllsim``) or an installed ``pllsim``.
-CI has neither: it checks the files this tool wrote, not the tool. See
+CI's vendor-drift job checks out pll_simulator at the pin and runs
+``--check --raw``: every bundled profile, the f0/2 files (``--raw``: written
+as ``pllsim export --clock-profile`` writes them) and the ``_to16g`` ones,
+must match a fresh export (0.18.3; until then the f0/2 pair was never
+checked). The model side is in
 ``tests/test_clock_profile.py::test_profile_to_nyquist_matches_the_floor_reading``.
 
     python tools/export_profile_to_nyquist.py --pllsim ../pll_simulator \\
@@ -36,20 +40,13 @@ REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "src" / "d2d_link" / "data" / "clock_profiles"
 
 
-def export(preset: str, f_hi: float, out_dir: Path) -> Path:
-    from pllsim import presets
-    from pllsim.core.jitter import ldbc_from_sphi
-    from pllsim.export.clock_profile import (F_LO_HZ, POINTS_PER_DECADE, _flow_list, _quoted, default_source,
-                                             spur_entries, yaml_float)
+def _source(preset: str) -> str:
+    """pllsim's own source line; from a checkout on sys.path (not an
+    install) its version reads 0+unknown, so take it from the pyproject."""
+    from pllsim.export.clock_profile import default_source
 
-    pll = getattr(presets, preset)()
-    n = int(round(POINTS_PER_DECADE * math.log10(f_hi / F_LO_HZ))) + 1
-    f = np.geomspace(F_LO_HZ, f_hi, n)
-    ar = pll.analyze(f=f)
-    l_dbc = ldbc_from_sphi(ar.pn_breakdown["total"])
-    spurs = spur_entries(ar, pll.cfg.fref)
     base = default_source(preset)
-    if "0+unknown" in base:                            # a checkout on sys.path, not an install: its pyproject knows
+    if "0+unknown" in base:
         import re
 
         import pllsim
@@ -57,6 +54,35 @@ def export(preset: str, f_hi: float, out_dir: Path) -> Path:
         pp = Path(pllsim.__file__).resolve().parents[2] / "pyproject.toml"
         m = re.search(r'^version = "([^"]+)"', pp.read_text(encoding="utf-8"), re.M) if pp.exists() else None
         base = base.replace("0+unknown", m.group(1)) if m else base
+    return base
+
+
+def export_raw(preset: str, out_dir: Path) -> Path:
+    """The f0/2 profile exactly as ``pllsim export <preset> --clock-profile``
+    writes it (pllsim's cli.py: the analysis on ``profile_grid``)."""
+    from pllsim import presets
+    from pllsim.export.clock_profile import profile_grid, write_clock_profile
+
+    pll = getattr(presets, preset)()
+    ar = pll.analyze(f=profile_grid(pll.cfg.fout))
+    out = out_dir / f"{preset}.yaml"
+    write_clock_profile(ar, out, source=_source(preset), fref=pll.cfg.fref)
+    print(f"{out.name}: f0/2 profile as pllsim export writes it")
+    return out
+
+
+def export(preset: str, f_hi: float, out_dir: Path) -> Path:
+    from pllsim import presets
+    from pllsim.core.jitter import ldbc_from_sphi
+    from pllsim.export.clock_profile import F_LO_HZ, POINTS_PER_DECADE, _flow_list, _quoted, spur_entries, yaml_float
+
+    pll = getattr(presets, preset)()
+    n = int(round(POINTS_PER_DECADE * math.log10(f_hi / F_LO_HZ))) + 1
+    f = np.geomspace(F_LO_HZ, f_hi, n)
+    ar = pll.analyze(f=f)
+    l_dbc = ldbc_from_sphi(ar.pn_breakdown["total"])
+    spurs = spur_entries(ar, pll.cfg.fref)
+    base = _source(preset)
     source = (f"{base}; grid 100 Hz..{f_hi / 1e9:g} GHz (the link's Nyquist, past f0/2) "
               "by d2d_link tools/export_profile_to_nyquist.py")
     lines = [
@@ -89,30 +115,36 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--check", action="store_true",
                     help="export to a temporary directory and compare with the bundled files (CI's vendor-drift job)")
+    ap.add_argument("--raw", action="store_true", help="also the f0/2 files <preset>.yaml, as pllsim export writes them")
     a = ap.parse_args(argv)
     if a.pllsim is not None:
         sys.path.insert(0, str(a.pllsim.resolve() / "src"))
     if not a.check:
         for p in a.presets:
             export(p, a.f_hi, a.out)
+            if a.raw:
+                export_raw(p, a.out)
         return 0
     import tempfile
 
     import yaml
 
+    def same(fresh, have):
+        return (fresh["f0_hz"] == have["f0_hz"] and fresh["source"] == have["source"]
+                and np.allclose(fresh["f_hz"], have["f_hz"], rtol=1e-12, atol=0.0)
+                and np.allclose(fresh["l_dbc_hz"], have["l_dbc_hz"], rtol=0.0, atol=1e-6)
+                and len(fresh["spurs"]) == len(have["spurs"])
+                and all(abs(x["dbc"] - y["dbc"]) < 1e-6 and x["f_hz"] == y["f_hz"] for x, y in zip(fresh["spurs"], have["spurs"])))
+
     bad = 0
     with tempfile.TemporaryDirectory() as tmp:
         for p in a.presets:
-            fresh = yaml.safe_load(export(p, a.f_hi, Path(tmp)).read_text(encoding="utf-8"))
-            ship = a.out / f"{p}_to{a.f_hi / 1e9:g}g.yaml"
-            have = yaml.safe_load(ship.read_text(encoding="utf-8"))
-            same = (fresh["f0_hz"] == have["f0_hz"] and fresh["source"] == have["source"]
-                    and np.allclose(fresh["f_hz"], have["f_hz"], rtol=1e-12, atol=0.0)
-                    and np.allclose(fresh["l_dbc_hz"], have["l_dbc_hz"], rtol=0.0, atol=1e-6)
-                    and len(fresh["spurs"]) == len(have["spurs"])
-                    and all(abs(x["dbc"] - y["dbc"]) < 1e-6 and x["f_hz"] == y["f_hz"] for x, y in zip(fresh["spurs"], have["spurs"])))
-            print(f"{ship.name}: {'matches the pinned pll_simulator' if same else 'DIFFERS from a fresh export'}")
-            bad += not same
+            made = [export(p, a.f_hi, Path(tmp))] + ([export_raw(p, Path(tmp))] if a.raw else [])
+            for path in made:
+                ship = a.out / path.name
+                ok = same(yaml.safe_load(path.read_text(encoding="utf-8")), yaml.safe_load(ship.read_text(encoding="utf-8")))
+                print(f"{ship.name}: {'matches the pinned pll_simulator' if ok else 'DIFFERS from a fresh export'}")
+                bad += not ok
     return 1 if bad else 0
 
 

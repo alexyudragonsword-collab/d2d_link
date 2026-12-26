@@ -36,13 +36,16 @@ Usage::
     python tools/vendor_check.py                 # check, exit 1 on drift
     python tools/vendor_check.py --strict         # also fail on stale pins
     python tools/vendor_check.py --update         # regenerate the manifest
-    python tools/vendor_check.py --siblings pll_simulator=/path
+    python tools/vendor_check.py --siblings Halo_Serdes=/path pll_simulator=/path spec_sources=/path
 
 Sibling repos default to ``/home/user/<repo>`` and can be overridden with
 ``--siblings`` or the ``D2D_SIBLING_<repo>`` environment variable. If a
 sibling checkout is absent the affected files are *skipped* (reported, not
-failed) unless ``--strict`` is given — this lets the check run in CI where the
-siblings may not be available while still gating in the dev environment.
+failed) unless ``--strict`` is given, so a quick local run works without
+every sibling. CI's vendor-drift job checks every sibling out at exactly the
+pinned SHA and passes ``--strict --fail-on-skip``: there a skip is red, and
+``--strict``'s stale-pin check can only catch a ci.yml ref out of step with a
+file header -- not that upstream has moved on (seventh health check).
 """
 from __future__ import annotations
 
