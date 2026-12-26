@@ -78,9 +78,8 @@ def test_wander_dominated_with_tracker():
 
 def test_quarter_rate_clock_with_quadrature_skew():
     """0.15.0: ``forwarded_qdr`` samples on four phases; a quadrature skew
-    splits them -+q/2 on top of the duty-cycle split, and the edges' view of
-    the clock (cos^2(pi f / fs) and its image since 0.15.1) shapes
-    the common-mode leak. Both engines see the same four offsets."""
+    splits them -+q/2 on top of the duty-cycle split. Both engines see the
+    same four offsets."""
     cfg = LinkConfig(channel=ChannelConfig(length_mm=2.0),
                      clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, data_path_rj_s=1e-12,
                                              clock_path_rj_s=1e-12, dcd_ui=0.04, qdr_quadrature_ui=0.06),
@@ -96,14 +95,12 @@ def test_quarter_rate_clock_pieces():
     from d2d_link.clock.forwarded import ForwardedClock
 
     ddr = ForwardedClock(LinkConfig(clocking=ClockingConfig(pll_profile=PROFILE, dcd_ui=0.04)))
-    assert ddr.sampling_offsets_ui() == (-0.02, 0.02) and ddr.h_edges(np.array([1e9])) is None
+    assert ddr.sampling_offsets_ui() == (-0.02, 0.02)
     q = ForwardedClock(LinkConfig(clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, dcd_ui=0.04,
                                                           qdr_quadrature_ui=0.06)))
     assert q.sampling_offsets_ui() == pytest.approx((-0.05, 0.01, -0.01, 0.05))
-    fs = q.fs
-    he = q.h_edges(np.array([0.0, fs / 4, fs / 2]))
-    assert he[0] == 1.0 and he[1] == pytest.approx(0.5) and he[2] == pytest.approx(0.0, abs=1e-30)      # cos^2 (0.15.1)
-    assert ddr.budget().edge_alias_s == 0.0
+    f = np.array([1e6, q.fs / 4, q.fs / 2])
+    assert np.array_equal(q.g_clock(f), ddr.g_clock(f))       # seen once per UI either way (0.19.0)
     plain = ForwardedClock(LinkConfig(clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE)))
     assert plain.sampling_offsets_ui() == (0.0,)
     with pytest.raises(ValueError, match="forwarded_qdr"):
@@ -111,48 +108,55 @@ def test_quarter_rate_clock_pieces():
 
 
 
-def test_quarter_rate_edge_aliasing_closed_form_matches_the_synthesis():
-    """0.15.1: the edge sampling folds the clock path's noise at fs/2 - f onto
-    f (``JitterBudget.edge_alias_s``); the synthesis does the decimation and
-    linear interpolation itself. The two must give the same residual RMS
-    (0.15.0 had only the in-band sinc^2 and read x1 41.7 fs low)."""
+def test_quarter_rate_clock_is_seen_once_per_ui_like_ddr():
+    """0.19.0: at rate/4 the two forwarded-clock wires are a quadrature pair
+    (Phase-1 / Phase-2 at 45 / 135 degrees, Hot Chips 2023 UCIe tutorial
+    slide 57; at rate/2 they are 90 / 270, complements), so their rising
+    and falling edges land in turn at the centre of every UI and the
+    clock's phase is seen once per UI, as with DDR. Without a skew or a
+    phase generator's own jitter the scheme moves no jitter number: budget,
+    spurs and synthesis equal DDR's. 0.15.0 to 0.18.8 read one clock with an
+    edge every 2 UI (cos^2 and an image at fs/2 - f) and put x1's residual
+    at 334.2 fs against DDR's 365.5."""
+    import dataclasses
+
     import numpy as np
-    import pytest
 
     from d2d_link.clock.forwarded import ForwardedClock
 
-    cfg = LinkConfig(channel=ChannelConfig(length_mm=25.0),
-                     clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, data_path_rj_s=200e-15,
-                                             clock_path_rj_s=200e-15, tree_delay_ps=30.0, tree_bw_hz=20e9),
-                     sim=SimConfig(jitter_block=1 << 16))
-    fc = ForwardedClock(cfg)
-    b = fc.budget()
-    assert b.edge_alias_s > 0.3 * b.common_leak_s
-    j = fc.synthesize(1 << 19, np.random.default_rng(7), 1)[0]
-    assert float(np.std(j)) == pytest.approx(b.gaussian_s, rel=0.02)
+    wu = "data/clock_profiles/bench_wu19_spll_frac_52m_6p253g.yaml"
+    for prof in (PROFILE, wu):
+        ddr = LinkConfig(channel=ChannelConfig(length_mm=25.0),
+                         clocking=ClockingConfig(pll_profile=prof, data_path_rj_s=200e-15, clock_path_rj_s=200e-15,
+                                                 tree_delay_ps=30.0, tree_bw_hz=20e9, correlation=0.9),
+                         sim=SimConfig(jitter_block=1 << 14))
+        qdr = dataclasses.replace(ddr, clocking=dataclasses.replace(ddr.clocking, scheme="forwarded_qdr"))
+        a, b = ForwardedClock(ddr), ForwardedClock(qdr)
+        assert a.budget() == b.budget() and a.spur_terms() == b.spur_terms()
+        assert len(a.spur_terms()) == (8 if prof == wu else 0)    # wu19's 4 spurs, common and own copy (rho 0.9)
+        ja = a.synthesize(1 << 15, np.random.default_rng(7), 1)[0]
+        jb = b.synthesize(1 << 15, np.random.default_rng(7), 1)[0]
+        assert np.array_equal(ja, jb)
 
 
-def test_quarter_rate_offsets_and_spur_images():
+def test_quarter_rate_offsets_follow_the_edges_in_turn():
     """0.15.6: a QDR clock samples on four phases whenever there is an offset
-    at all (with q = 0 the order is still the clock's, not DDR's
-    alternation); a Tx spur gets its edge-sampling image at fs/2 - f."""
+    at all: with q = 0 the order is still the wires' edges in turn (Phase-1
+    rising, Phase-2 rising, Phase-1 falling, Phase-2 falling), not DDR's
+    alternation. (0.15.6 to 0.18.8 also gave each Tx spur an image at
+    fs/2 - f from the 2-UI edge sampling; 0.19.0 has no such sampling.)"""
     import pytest
 
     from d2d_link.clock.forwarded import ForwardedClock
 
     q0 = ForwardedClock(LinkConfig(clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, dcd_ui=0.04)))
     assert q0.sampling_offsets_ui() == pytest.approx((-0.02, -0.02, 0.02, 0.02))
-    wu = "data/clock_profiles/bench_wu19_spll_frac_52m_6p253g.yaml"
-    ddr = ForwardedClock(LinkConfig(clocking=ClockingConfig(pll_profile=wu, tree_delay_ps=30.0)))
-    qdr = ForwardedClock(LinkConfig(clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=wu, tree_delay_ps=30.0)))
-    images = [f for f, _ in qdr.spur_terms() if f > 0.25 * qdr.fs]
-    assert len(qdr.spur_terms()) == 2 * len(ddr.spur_terms()) and len(images) == len(ddr.spur_terms())
 
 
 def test_quarter_rate_phase_generator_jitter():
-    """0.15.8: the 4-phase generator's own white jitter enters after the
-    edges' interpolation, through the tracker like the tree's; closed form
-    and synthesis agree, and it needs the QDR scheme."""
+    """0.15.8: the receiver phase generator's own white jitter enters per
+    sampling edge, through the tracker like the tree's; closed form and
+    synthesis agree, and it needs the QDR scheme."""
     import numpy as np
     import pytest
 

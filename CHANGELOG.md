@@ -4,6 +4,25 @@
 
 ---
 
+## [0.19.0] — 2026-12-26 — QDR 按教程 slide 57 的正交两线建(动数:只动 QDR)
+
+- **核对**:spec_sources 的 `ucie.forwarded_clock` 记了「rate/4 时 4 路交织、相位 45° / 135°」,本库 QDR 的采样相位是 0 / 90 / 180 / 270,对应关系 0.17.0 起标「未核实」。
+  读了公开的 Hot Chips 2023 教程 slide 57(不是规范本身):表里 Phase-1 / Phase-2 两列是框图里 TXCK → RXCK 的**两根时钟线**,rate/2 时 90° / 270°(互补),
+  rate/4 时 45° / 135°(**相差 90°,正交的一对**);角度按时钟周期计,Phase-1 两种情况下都在 0.5 UI(数据眼中心)。
+  所以四个采样相位就是两根线的上升、下降沿轮流,0 / 90 / 180 / 270 与 45° / 135° 说的是同一件事;但**每个 UI 都有沿**。
+- **被推翻**:0.15.0–0.18.8 把 QDR 当一根时钟、边沿 2 UI 一个、其间内插(cos²(πf/fs) + 镜像 fs/2 − f,`JitterBudget.edge_alias_s`,杂散镜像)。
+  这个假设给出 x1「改善」:残余 365.5 → 334.2 fs、眼宽 0.783 → 0.798 UI;按 slide 57 不存在。
+- **改动**:`ForwardedClock.h_edges`、`_edge_alias_s`、`JitterBudget.edge_alias_s`、时钟路径上的抽取内插与 QDR 杂散镜像都删掉;QDR 与 DDR 用同一个 `g_clock`。
+  保留并改写说明的:`qdr_quadrature_ui`(Phase-2 偏离 Phase-1 的 90°)、`qdr_phase_rj_s`(收端相位发生器的白抖动)、四相偏移。报表少一行「QDR edge sampling」。
+- **数字**:指纹 4265 个值里动了 42 个,全在两个合成 QDR 用例(`qdr_dcd_skew`、`qdr_phase_rj` 各 21);5 个 bundled 配置(都是 DDR)逐位不变。
+  示例 15:x1 QDR = DDR = 365.5 fs / 0.7835 UI,x16 模块 331.6 fs / 0.7639 UI;q = 0.02 / 0.06 UI 费 0.0178 / 0.0578 UI;相位发生器 100 / 200 fs → 378.9 / 416.6 fs、0.7773 / 0.7598 UI。
+  其余 15 个示例输出不变。
+- 测试:`test_quarter_rate_clock_is_seen_once_per_ui_like_ddr`(两种剖面、ρ = 0.9:预算、杂散、合成与 DDR 逐位相同;wu19 的 8 条杂散项非空),
+  替换了只对内插假设成立的混叠闭式 / 合成测试与杂散镜像测试(后者在无杂散的剖面上曾是空比较:`len(images) == len(ddr.spur_terms())` 两边可都为 0)。
+- 文档:示例 15 说明、README 第 15 行、ROADMAP P3 #2、`cairn/forwarded-clock.md` 的 QDR 一节(更正说明保留旧数)、USAGE、schema / GUI 字段说明。
+
+---
+
 ## [0.18.8] — 2026-12-26 — accept 闸门认得标为历史的旧值(ROADMAP P3 #5,不动数)
 
 - **问题**:文档改数时把旧值留作历史(「1e-27 时 0.709」「此前 88 / 119.9」「331.5 fs(0.18.0 起 331.6)」),而 `tools/example_drift.py accept` 只认带版本号的标注,
