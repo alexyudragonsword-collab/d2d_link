@@ -32,27 +32,37 @@ def bundled(request):
     return cfg, link_response(cfg)
 
 
-def _lc_arrival_index(cfg) -> int | None:
-    """The sample one UI before the analytic line's LC delay (None for a file)."""
+def _lc_arrival_index(cfg, guard_ui: float) -> int | None:
+    """The sample ``guard_ui`` before the analytic line's LC delay (None for a file)."""
     if cfg.channel.kind != "analytic":
         return None
     p = cfg.rlgc()
     tau = cfg.channel.length_mm * 1e-3 * math.sqrt(p["l_h_m"] * p["c_f_m"])
-    return int(tau / cfg.dt) - cfg.sim.osr
+    return int(tau / cfg.dt) - int(round(guard_ui * cfg.sim.osr))
 
 
 def test_causal(bundled):
-    """Nothing arrives before the line's LC delay: 0.30 % of the main cursor
-    at most today (band-edge ripple), 2 % with the 0.11 non-causal line."""
+    """Nothing arrives before the line's LC delay. The through pulse starts at
+    the delay itself (the 1-UI symbol starts at t = 0), so it is probed up to
+    1/8 UI before it: 8.8e-4 of the main cursor at most today (band-edge
+    ripple), 2 % one whole UI early with the 0.11 non-causal line. Until the
+    seventh health check the guard was a whole UI, and the advanced
+    package's 2 mm line (0.31 UI of delay) was skipped -- its causality was
+    never probed (now 6.5e-4). The crosstalk pulses keep the 1-UI guard: the
+    coupled-line estimate puts the faster mode tau_d ahead of the mean delay,
+    a real early arrival (7.6e-3 / 8.4e-3 of their peak at 1/8 UI, 9.6e-4 at
+    1 UI)."""
     cfg, r = bundled
-    n = _lc_arrival_index(cfg)
-    if n is None or n <= 0:
-        pytest.skip("no analytic delay to measure against")
-    assert np.max(np.abs(r.pulse.y[:n])) < 0.006 * r.main_amplitude
+    n = _lc_arrival_index(cfg, 1 / 8)
+    if n is None:
+        pytest.skip("a Touchstone channel: no analytic delay to measure against")
+    assert n > 0, n                                         # every analytic line, the 2 mm one included
+    assert np.max(np.abs(r.pulse.y[:n])) < 0.002 * r.main_amplitude
+    n_xt = _lc_arrival_index(cfg, 1.0)
     for key, w in (r.xtalk_pulses or {}).items():
-        if key == "next":
+        if key == "next" or n_xt <= 0:
             continue                       # near-end crosstalk arrives without the line's delay
-        assert np.max(np.abs(w.y[:n])) < 0.006 * max(float(np.max(np.abs(w.y))), 1e-30), key
+        assert np.max(np.abs(w.y[:n_xt])) < 0.006 * max(float(np.max(np.abs(w.y))), 1e-30), key
 
 
 def test_passive_and_real_at_dc(bundled):

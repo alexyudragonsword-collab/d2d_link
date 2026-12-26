@@ -63,9 +63,6 @@
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
 
-5. **第七次体检的余项**(2026-12-26,A 组「指纹守卫」0.18.2、D 组「构建与记录」0.18.3、B 组「测试」0.18.4、C 组「文档」0.18.5 已做;下面是余项):
-   - **测试(余下一项)**:`tests/test_structure.py::test_causal` 跳过 x64 spare(2 mm 线的 LC 延时短于 1 UI 的保护窗),先进封装的因果性没人测;要换一个不靠 1 UI 窗的到达判据。
-
 ## P3 — 能力扩展
 
 1. 串扰:NEXT 的反向 lane 相位 0.14.9 起默认取 8 个相位里最差的(示例 08:边缘 lane 眼宽随相位只差 ≤ 0.0015 UI;1e-27 时 ≤ 0.0011);回程模块时钟相对本模块的漂移(相位随时间走)没有建模;
