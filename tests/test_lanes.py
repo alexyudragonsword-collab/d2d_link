@@ -183,3 +183,20 @@ def test_reverse_neighbour_only_on_an_edge_lane():
         LaneConfig(count=5, reverse_adjacent=(2,))
     assert LaneConfig(count=5, reverse_adjacent=(0, 4)).reverse_adjacent == (0, 4)
     assert LaneConfig(count=4, spare_count=1, repair="spare", reverse_adjacent=(4,)).reverse_adjacent == (4,)
+
+
+def test_parallel_lanes_are_bit_identical():
+    """sim.workers runs a module's distinct lanes in processes (0.18.6): the
+    x16 module 11.9 -> 3.6 s on 4 cores. Every lane's run is self-contained,
+    so the results must equal the sequential ones bit for bit."""
+    cfg = LinkConfig(lanes=LaneConfig(count=3, skew_ps=(0.0, 6.0, 3.0), deskew_step_ps=20.0),
+                     clocking=ClockingConfig(pll_profile=PROFILE, data_path_rj_s=200e-15, clock_path_rj_s=200e-15),
+                     sim=SimConfig(stat_phase_points=16))
+    one = run_link(cfg)
+    two = run_link(dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, workers=2)))
+    assert len({r.skew_residual_ui for r in one.stat}) > 1                       # distinct lanes, not one reused result
+    for a, b in zip(one.stat, two.stat):
+        assert (a.lane, a.eye_width_ui, a.eye_height_v, a.log10_ber, a.phase_ui) == (b.lane, b.eye_width_ui, b.eye_height_v, b.log10_ber, b.phase_ui)
+        assert np.array_equal(a.bathtub_ber, b.bathtub_ber) and np.array_equal(a.cursors_v, b.cursors_v)
+    with pytest.raises(ValueError, match="sim.workers"):
+        SimConfig(workers=-1)

@@ -131,6 +131,7 @@ SECTIONS: list[tuple[str, str, list[dict]]] = [
         _f("sim.osr", "Samples per UI", "int"),
         _f("sim.n_symbols", "Symbols per lane (time engine)", "int"),
         _f("sim.seed", "Seed", "int"),
+        _f("sim.workers", "Worker processes for the lanes (0 = one per core)", "int"),
         _f("sim.pattern", "Pattern", "enum", options=["prbs15", "prbs31", "random"]),
         _f("sim.chunk_symbols", "Time-engine block [symbols]", "int"),
         _f("sim.jitter_block", "Jitter synthesis block [edges]", "int"),

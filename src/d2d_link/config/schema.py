@@ -489,6 +489,8 @@ class SimConfig:
     osr: int = 32                      # samples per UI on the waveform grid
     n_symbols: int = 200_000           # time engine, per lane
     seed: int = 1
+    workers: int = 1                   # processes for the distinct lanes of a module (0: one per core); results bit for bit
+                                       # the same as 1, only the wall clock changes (0.18.6)
     pattern: Literal["prbs15", "prbs31", "random"] = "prbs31"
     chunk_symbols: int = 65_536        # time engine block size
     jitter_block: int = 1 << 18        # edges per phase-noise synthesis block (sets the band's low edge)
@@ -508,6 +510,7 @@ class SimConfig:
     def __post_init__(self):
         _require(self.osr >= 4, f"sim.osr must be >= 4, got {self.osr}")
         _require(self.n_symbols >= 64, f"sim.n_symbols must be >= 64, got {self.n_symbols}")
+        _require(isinstance(self.workers, int) and self.workers >= 0, f"sim.workers must be an integer >= 0, got {self.workers!r}")
         _require(self.chunk_symbols >= 64, f"sim.chunk_symbols must be >= 64, got {self.chunk_symbols}")
         _require(self.jitter_block >= 64 and self.jitter_block & (self.jitter_block - 1) == 0,
                  f"sim.jitter_block must be a power of two >= 64, got {self.jitter_block}")

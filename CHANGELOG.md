@@ -4,6 +4,21 @@
 
 ---
 
+## [0.18.6] — 2026-12-26 — 模块的 lane 并行(ROADMAP P2 #0,不动数)
+
+- **找热点**(cProfile,x16 模块 14.4 s):`_shift_add` 3.5 s(39.6 万次调用,每次约 9 µs)、块核 `small_kernels` + `np.convolve` 约 3.3 s、`log10_tail` 2.0 s(scipy `log_ndtr`)。
+  单 lane 内逐位不变已到头:`_shift_add` 每步至少六个 numpy 运算;预分配双缓冲的原型在 400 条随机链上逐位相同,但耗时不变(0.07 对 0.07 s),没有合入。
+- **`sim.workers`**(默认 1;0 = 每核一个):`run_link` 先算出每个 lane 的去重 key 与响应,再把**不同**的 lane 交给进程池(`_run_lanes` / `_run_lane`),
+  最后按 lane 顺序装配。每个 lane 的运行自成一体、确定性,结果逐位等于顺序跑。4 核实测:x16 模块 11.9 → 3.6 s(3.3×)、x5 耦合模块 8.2 → 3.1 s(2.6×)。
+- **指纹用它记**:`tools/fingerprint.py` 的配置以 `workers=0` 跑,记录 45 → 27 s;与顺序记的 0.18.5 指纹 4265 / 4265 逐位相同。CI 的 base 由旧工具顺序记、head 并行记,
+  每次推送都在核「并行逐位相同」这条承诺。
+- **进程启动方式**:显式用 fork(Python 3.14 起默认 forkserver)。forkserver / spawn 会在每个 worker 里重新导入调用方的 `__main__`,无 `__main__` 守卫的示例脚本会每个 worker 重跑一遍、stdin 喂的代码起不来(试过后撤回);
+  fork 一个多线程进程有 DeprecationWarning(lane worker 不持锁)。Windows 只有 spawn,调用方需 `__main__` 守卫。
+- 测试:`test_parallel_lanes_are_bit_identical`(3 条不同 lane,workers 2 对 1:眼宽、眼高、log BER、相位、浴盆、光标逐位相同;`workers=-1` 被拒)。
+  schema 校验与 GUI 表单各加一行(`sim.workers`)。文档:ROADMAP P2 #0 重写为重量的数与结论、`docs/USAGE.md`、`cairn/engines.md` 新节。
+
+---
+
 ## [0.18.5] — 2026-12-26 — 第七次体检 C 组:文档过时(不动数)
 
 - **铁律 2 的论证重写**(`cairn/architecture-invariants.md`):旧句「把前向时钟当独立时钟会把 186 fs 全算进去,错一个数量级」在 bundled 链路上不成立。
