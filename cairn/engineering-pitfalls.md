@@ -117,3 +117,20 @@ authoring_mode: ai_generated
   而 |1 − ρG|²(30 ps ≈ 1 UI 的树)是高通,在 fs/2 附近 ≈ 4。被丢的恰是权重最大的一段。
 - 修法:`clocking.profile_above`(默认 `floor`);`test_tree_delay_leaks_the_common_part_as_a_differentiator` 两种口径都测,floor 时残余 > PLL 自身。
 - 教训:**积分上下限要和被积函数的定义域一起看** —— 剖面的定义域(载波 Nyquist)与模型的积分域(边沿 Nyquist)不同,任何一边的"自然约定"都会静默决定结论。
+
+## CI 的指纹守卫自己有洞(0.15.3–0.18.2,第六、第七次体检)
+contains: pitfall
+
+- **并发组吞掉排队的 push**(0.15.3 修):同一 ref 的并发组只留一个待跑的运行,新推送把旧的替掉,32f1371 那次的范围没人比过。
+  改为每次 push 一个组(组名带 `github.sha`),PR 才共享一组并取消旧的。
+- **PR 上只看到合成合并提交**(0.18.0 修):actions/checkout 给 PR 的是 GitHub 合成的合并提交,第一父 = base,
+  `--first-parent base..HEAD` 只有这一个不带标记的提交,PR 自己的标记读不到;标签又因为 `labeled` 不触发、重跑沿用旧 payload 而不起作用。
+- **合并到 main 后又看不到**(0.18.1 补、0.18.2 改对):main 第一父链上只有合并提交,默认标题不带标记 → 84b4547 的 push 红。
+  0.18.1 让「合并进来的提交有一个带标记」就算整个合并带 —— 又把「一个标记豁免整段」的洞(第四次体检)按合并的粒度打开了。
+  0.18.2:范围取 base..head 的所有非合并提交,逐个与自己的父提交比。
+- **标记匹配了正文**(0.18.2 修):正则搜整段提交说明,6320ed7 的正文引用了工具自己的报错「… carries (numbers-move)」,被当成带标记。只认标题。
+- **超过 `--max-walk` 静默放行**(0.18.2 修):混合范围超过 12 个提交时只打一行 warning、job 绿。现在红,要求给每个动数的提交加标记或拆小。
+- **落后于 main 的 PR 被冤枉**(0.18.2 修):逐提交比较从 main 的新 tip 开始,PR 提交基于更旧的 main,main 期间动的数算到 PR 头上。改为各比各的父提交。
+- **force-push 到 main 只比最后一个提交**(0.18.2 修):旧 head 不可达时退回 merge base,在 main 上就是 HEAD^。现在按 SHA 取回旧 head。
+- 教训:这个守卫每改一次都只在单元测试与本地模拟里验证过合并 / PR 的路径;改它时用临时仓库造出 PR、合成合并、`--no-ff` 合并、
+  落后的 base 各一种,逐条测(`tests/test_fingerprint.py`)。
