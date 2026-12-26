@@ -132,7 +132,12 @@ def _half_ulp(tok: str) -> float:
 
 def rounds_to(tok: str, value: float) -> bool:
     """Whether the quoted ``tok`` is ``value`` at the precision it is quoted to.
-    Signs are ignored: the docs say "a loss of 22.7 dB" for a printed -22.7."""
+    An unsigned quote ignores the sign: the docs say "a loss of 22.7 dB" for a
+    printed -22.7. A signed one keeps it: a margin written "+0.144" is not the
+    "-0.144" another line printed (seventh health check: such pairs were a
+    third of what the gate still flagged on 0.17.0's conversion)."""
+    if tok[:1] in "+-" and value != 0.0 and (tok[0] == "-") != (value < 0.0):
+        return False
     return abs(abs(float(tok)) - abs(value)) <= _half_ulp(tok) * (1 + 1e-9)
 
 
@@ -279,7 +284,23 @@ _BEFORE_AFTER = re.compile(r"\s*(?:前|之前|以前|及以前|为止|时|:|：)
 _SEGMENT_END = re.compile(r"[;；。|)）]")
 _TARGET_CTX = re.compile(r"目标|眼罩|综述|对|target|vs|≥|>=|survey|spec", re.I)
 _PAST_BEFORE = re.compile(r"(?:前|此前|以前|原来|旧值|was)\s*[:：]?\s*$")
-_TARGET_AFTER = re.compile(r"\s*[A-Za-zµ/%]*\s*(?:target|目标)", re.I)       # "0.75 UI target"
+# a span of history opened by a word, not a release tag: "此前 88 / 119.9",
+# "1e-27 时 204.1 mV / 0.709 UI" (the BER every rate was judged at before
+# 0.17.0); it runs to the clause's end unless "现在" / "今天" / "now" turns back
+# to today first (seventh health check: 0.17.0's conversion flagged 593 quotes,
+# nearly all of them labelled history like these)
+_HISTORY_MARK = re.compile(r"此前|以前|原来|旧值|当时|1e-27\s*(?:时|下)|\b[Aa]t 1e-27\b|\bbefore 0\.\d+(?:\.\d+)?")
+# "(0.714 at 1e-27, ...)", "(23 % at 1e-27)": the number right before the label is the old one
+# (not "0.686 UI(1e-27 时 0.613)": that bracket labels the numbers inside it)
+_HISTORY_AFTER = re.compile(r"\s*[A-Za-zµ/%·]*\s*at 1e-27\b")
+_OPEN = re.compile(r"\s*[(（]")
+_LEAD = re.compile(r"^[\s>*\-+|·]*(?:\*\*)?")
+_HISTORY_STOP = re.compile(r"现在|今天|\bnow\b")
+# a value directly followed by its replacement since a release: "今天 331.5 fs
+# (0.18.0 起 331.6)" -- the number before the bracket is the superseded one
+# ... only when a number follows "起": "226.5 fs(0.13.7 起剖面本身...)" is a since-note about a current value
+_SUPERSEDED_AFTER = re.compile(r"\s*[A-Za-zµ/%·]*\s*[(（]\s*0\.\d+(?:\.\d+)?\s*(?:起|之后|onwards)\s*[-+]?\d")
+_TARGET_AFTER = re.compile(r"\s*(?:[A-Za-zµ/%-]+\s*){0,3}(?:target|目标|tier|分档)", re.I)   # "0.75 UI (eye-width) target"
 
 
 def current_minor(repo: Path = REPO) -> int:
@@ -287,6 +308,19 @@ def current_minor(repo: Path = REPO) -> int:
     m = re.search(r'^version = "0\.(\d+)', (repo / "pyproject.toml").read_text(encoding="utf-8"), re.M) \
         if (repo / "pyproject.toml").exists() else None
     return int(m.group(1)) if m else 10 ** 6
+
+
+def _clause_end(plain: str, start: int) -> int:
+    """Where a span of history that begins at ``start`` ends: the next ";" "。"
+    "|" or closing bracket -- skipping a bracketed note that opens right at
+    the start ("1e-27 时(0.14.0–0.16.1)是 0.709 ...": the bracket labels the
+    span, it does not end it)."""
+    m = _OPEN.match(plain, start)
+    if m:
+        close = re.compile(r"[)）]").search(plain, m.end())
+        start = close.end() if close else start
+    end = _SEGMENT_END.search(plain, start)
+    return end.start() if end else len(plain)
 
 
 def history_spans(plain: str, minor: int) -> tuple[list[tuple[int, int]], set[int]]:
@@ -313,8 +347,22 @@ def history_spans(plain: str, minor: int) -> tuple[list[tuple[int, int]], set[in
             continue
         starts.add(m.start())
         if (v < minor and not _SINCE_AFTER.match(tail)) or _BEFORE_AFTER.match(tail):
-            end = _SEGMENT_END.search(plain, m.end())
-            spans.append((m.end(), end.start() if end else len(plain)))
+            stop = _clause_end(plain, m.end())
+            if re.match(r"\s*[)）]", tail) and re.search(r"0\.\d+(?:\.\d+)?\s*[–-]\s*$", plain[:m.start()]):
+                # a closed range of releases closes the bracket: "(0.14.1–0.16.1)正相反:
+                # x1 +0.091 ..." dates the clause after it. A single "(0.14.0)" does
+                # not: it is as often a since-note on a current number
+                stop = _clause_end(plain, stop + 1)
+            if _LEAD.match(plain).end() == m.start() and v < minor:
+                # a line opened by an older release ("0.13.3 重跑:..."): a history
+                # bullet, to its sentence's end
+                end = re.compile(r"[。|]").search(plain, m.end())
+                stop = max(stop, end.start() if end else len(plain))
+            spans.append((m.end(), stop))
+    for m in _HISTORY_MARK.finditer(plain):
+        stop = _clause_end(plain, m.end())
+        back = _HISTORY_STOP.search(plain, m.end(), stop)
+        spans.append((m.end(), back.start() if back else stop))
     return spans, starts
 
 
@@ -348,6 +396,8 @@ def doc_numbers(path: Path, rel: str) -> list[DocNumber]:
                 continue
             if _PAST_BEFORE.search(plain[max(0, m.start() - 6):m.start()]):
                 continue                              # "(之前 268.7)": history without a release tag
+            if _SUPERSEDED_AFTER.match(plain[m.end():]) or _HISTORY_AFTER.match(plain[m.end():]):
+                continue                              # "331.5 fs(0.18.0 起 331.6)", "0.714 at 1e-27": the old value
             if float(m.group(0)) != 0.0:
                 ctx = bool(_TARGET_CTX.search(plain[max(0, m.start() - 16):m.start()])
                            or _TARGET_AFTER.match(plain[m.end():]))
@@ -422,8 +472,11 @@ def stale(change: Change, index: DocIndex) -> list[tuple[DocNumber, str, str | N
         ov = float(o)
         nv = float(n) if n is not None else None
         for d in index.near(ov):
-            if float(d.tok) in targets and d.target_ctx:
-                continue                              # a spec number quoted as such ("对 0.75 UI"); "reach 25 mm" is checked
+            if float(d.tok) in targets and (d.target_ctx or ("." in d.tok and len(d.tok.split(".")[1].rstrip("0")) <= 2)):
+                # a spec number quoted as such ("对 0.75 UI"), or written to the
+                # table's own two decimals ("连 0.75 UI 也都过": outputs print eye
+                # widths to three); "reach 25 mm" is still checked
+                continue
             if rounds_to(d.tok, ov) and not (nv is not None and rounds_to(d.tok, nv)):
                 where = _scope(d, ex)
                 if where is not None:

@@ -145,3 +145,65 @@ def test_changes_pair_table_rows_by_row_not_by_position(drift):
     moved = {o: n for c in ch for o, n in c.pairs}
     assert moved == {"0.708": "0.709"}                 # -145 / 0.693 kept their row; -150's eye moved
     assert drift._pair_rows(["a 1 b 2 c 5"], ["a 3 b 2 c 6", "a 1 b 2 c 9"]) == [1]      # most numbers in place wins
+
+
+def _gate(drift, tmp_path, old: str, new: str, doc: str, version: str = "0.18.7", example: str = "11_module_jitter_budget",
+          bullet: bool = False):
+    """The accept gate's verdict (flagged tokens) on one doc line citing one
+    example: a table row, or with ``bullet`` a list line under a line that
+    cites it (same block)."""
+    exp, nw = tmp_path / "expected", tmp_path / "new"
+    exp.mkdir(exist_ok=True)
+    nw.mkdir(exist_ok=True)
+    (tmp_path / "pyproject.toml").write_text(f'version = "{version}"\n', encoding="utf-8")
+    spec = tmp_path / "src" / "d2d_link" / "vendor" / "spec_sources" / "data"
+    spec.mkdir(parents=True, exist_ok=True)
+    (spec / "t.yaml").write_text("entries:\n  w: {value: 0.75}\n  w2: {value: 0.65}\n", encoding="utf-8")
+    (exp / f"{example}.txt").write_text(old, encoding="utf-8")
+    (nw / f"{example}.txt").write_text(new, encoding="utf-8")
+    text = f"示例 {example[:2]}:\n- {doc}\n" if bullet else f"| `{example}.py` | x | {doc} |\n"
+    (tmp_path / "README.md").write_text(text, encoding="utf-8")
+    drift.spec_values.cache_clear()
+    return [h[2] for h in drift.blocking_quotes(exp, nw, tmp_path)]
+
+
+def test_gate_reads_history_without_a_release_tag(drift, tmp_path):
+    """Seventh health check: 0.17.0's conversion (BER 1e-27 -> 1e-15) flagged
+    593 quotes, nearly all labelled history the gate did not read: a span
+    opened by a word ("此前 88 / 119.9", "1e-27 时 204.1 / 0.709"), a value
+    followed by its replacement ("331.5 fs(0.18.0 起 331.6)"), an English
+    label ("0.714 at 1e-27"). Replayed on that conversion the gate keeps
+    185 of 593 and no real stale quote is lost (the docs as they stood before
+    the refresh: 0 of 178 dropped that were not targets or dated history)."""
+    old, new = "a 119.9 b 0.709 c 331.5 d 0.714\n", "a 119.0 b 0.783 c 331.6 d 0.787\n"
+    assert _gate(drift, tmp_path, old, new, "119.0(此前 88 / 119.9);眼宽 0.783(1e-27 时 204.1 mV / 0.709 UI);"
+                 "今天 331.5 fs(0.18.0 起 331.6);0.787 UI (0.714 at 1e-27)") == []
+    # the same numbers stated as today's are still caught, and a since-note is not a replacement
+    assert _gate(drift, tmp_path, old, new, "119.9;0.709;331.5 fs(0.13.7 起剖面本身);0.714") == ["119.9", "0.709", "331.5", "0.714"]
+    # a history span ends at the clause, or where the line turns back to today
+    assert _gate(drift, tmp_path, old, new, "1e-27 时 0.709;0.714") == ["0.714"]
+    assert _gate(drift, tmp_path, old, new, "此前 88,现在 119.9") == ["119.9"]
+
+
+def test_gate_reads_release_ranges_and_history_bullets(drift, tmp_path):
+    """A closed range of releases closing a bracket dates the clause after it
+    ("(0.14.1–0.16.1)正相反:x1 +0.091"); a single "(0.14.0)" does not (it is
+    as often a since-note on today's number). A line opened by an older
+    release is a dated record to its sentence's end, brackets and all."""
+    old, new = "x1 +0.091 sigma 400.6\n", "x1 +0.205 sigma 586.0\n"
+    assert _gate(drift, tmp_path, old, new, "1e-27 时(0.14.1–0.16.1)正相反:x1 +0.091") == []
+    assert _gate(drift, tmp_path, old, new, "对 0.65 UI(0.14.0)对应 σ* = 400.6 fs") == ["400.6"]
+    assert _gate(drift, tmp_path, old, new, "0.13.3 重跑:x1(0.70 UI 时 +0.013)最近的是 +0.091", bullet=True) == []
+    assert _gate(drift, tmp_path, old, new, "0.18.0 重跑:x1(0.70 UI 时 +0.013)最近的是 +0.091", bullet=True) == ["+0.091"]   # today's release: no
+
+
+def test_gate_keeps_signs_and_reads_table_decimals(drift, tmp_path):
+    """A signed quote keeps its sign: today's margin "+0.144" is not the old
+    "-0.144" another line printed (unsigned quotes still ignore it: "a loss
+    of 22.7 dB"). A spec value written to the table's own two decimals is a
+    quote of the table ("连 0.75 UI 也都过"), not of an eye width printed to
+    three; the old 1e-27 eye 0.753 is still caught when written so."""
+    assert not drift.rounds_to("+0.144", -0.144) and drift.rounds_to("22.7", -22.7) and drift.rounds_to("-0.144", -0.144)
+    old, new = "margin -0.144 eye 0.753\n", "margin -0.031 eye 0.815\n"
+    assert _gate(drift, tmp_path, old, new, "x16 repair +0.144;连 0.75 UI 也都过") == []
+    assert _gate(drift, tmp_path, old, new, "margin -0.144;eye 0.753") == ["-0.144", "0.753"]
