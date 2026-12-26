@@ -86,6 +86,14 @@ def test_accept_refuses_while_a_citing_table_quotes_a_moved_number(drift, tmp_pa
     assert drift.blocking_quotes(exp, new, tmp_path) == []
 
 
+def _spec_table(repo, *values):
+    """A vendored spec table holding ``values`` in a temporary repo (the gate
+    reads the table of the repo it checks, 0.19.1)."""
+    d = repo / "src" / "d2d_link" / "vendor" / "spec_sources" / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "t.yaml").write_text("entries:\n" + "".join(f"  k{i}: {{value: {v}}}\n" for i, v in enumerate(values)), encoding="utf-8")
+
+
 def test_accept_gate_reads_history_releases_and_spec_numbers_as_no_quote(drift, tmp_path):
     """Phase 15's accept flagged 104 doc numbers for 8 real stale quotes: a
     number labelled with an older release ("0.12 的 194.7"), a release number
@@ -97,6 +105,7 @@ def test_accept_gate_reads_history_releases_and_spec_numbers_as_no_quote(drift, 
     exp.mkdir()
     new.mkdir()
     (tmp_path / "pyproject.toml").write_text('version = "0.13.2"\n', encoding="utf-8")
+    _spec_table(tmp_path, 0.75)
     doc = tmp_path / "README.md"
     (exp / "07_rate_sweep.txt").write_text("first failing rate 24 GT/s: eye 194.7 mV / 0.747 UI\n", encoding="utf-8")
     (new / "07_rate_sweep.txt").write_text("first failing rate 24 GT/s: eye 194.6 mV / 0.691 UI\n", encoding="utf-8")
@@ -121,6 +130,7 @@ def test_gate_checks_current_decimals_and_spec_valued_results(drift, tmp_path):
     exp.mkdir()
     new.mkdir()
     (tmp_path / "pyproject.toml").write_text('version = "0.13.9"\n', encoding="utf-8")
+    _spec_table(tmp_path, 0.75, 25)
     doc = tmp_path / "README.md"
     (exp / "05_module_xtalk_repair.txt").write_text("worst lane 4: eye 226.3 mV / 0.693 UI\n", encoding="utf-8")
     (new / "05_module_xtalk_repair.txt").write_text("worst lane 4: eye 226.3 mV / 0.701 UI\n", encoding="utf-8")
@@ -185,16 +195,20 @@ def test_gate_reads_history_without_a_release_tag(drift, tmp_path):
     assert _gate(drift, tmp_path, old, new, "此前 88,现在 119.9") == ["119.9"]
 
 
-def test_gate_reads_release_ranges_and_history_bullets(drift, tmp_path):
+def test_gate_reads_release_ranges_but_not_release_bullets(drift, tmp_path):
     """A closed range of releases closing a bracket dates the clause after it
     ("(0.14.1–0.16.1)正相反:x1 +0.091"); a single "(0.14.0)" does not (it is
-    as often a since-note on today's number). A line opened by an older
-    release is a dated record to its sentence's end, brackets and all."""
+    as often a since-note on today's number). A line opened by a release is
+    checked past its bracket: "**0.17.0(...)**:x1 +0.205" labels the regime
+    still in force exactly as "0.14.1(...):x1 +0.091" labels a past one --
+    0.18.8 read both as history and hid today's margins (eighth health
+    check), so the gate leaves that call to the reader."""
     old, new = "x1 +0.091 sigma 400.6\n", "x1 +0.205 sigma 586.0\n"
     assert _gate(drift, tmp_path, old, new, "1e-27 时(0.14.1–0.16.1)正相反:x1 +0.091") == []
     assert _gate(drift, tmp_path, old, new, "对 0.65 UI(0.14.0)对应 σ* = 400.6 fs") == ["400.6"]
-    assert _gate(drift, tmp_path, old, new, "0.13.3 重跑:x1(0.70 UI 时 +0.013)最近的是 +0.091", bullet=True) == []
-    assert _gate(drift, tmp_path, old, new, "0.18.0 重跑:x1(0.70 UI 时 +0.013)最近的是 +0.091", bullet=True) == ["+0.091"]   # today's release: no
+    assert _gate(drift, tmp_path, old, new, "0.13.3 重跑:x1 +0.091") == []                    # its own clause: history
+    assert _gate(drift, tmp_path, old, new, "**0.17.0(32 GT/s 1e-15)**:x1 +0.091", bullet=True) == ["+0.091"]
+    assert _gate(drift, tmp_path, old, new, "0.13.3 重跑:x1(0.70 UI 时 +0.013)最近的是 +0.091", bullet=True) == ["+0.091"]
 
 
 def test_gate_keeps_signs_and_reads_table_decimals(drift, tmp_path):
@@ -207,3 +221,32 @@ def test_gate_keeps_signs_and_reads_table_decimals(drift, tmp_path):
     old, new = "margin -0.144 eye 0.753\n", "margin -0.031 eye 0.815\n"
     assert _gate(drift, tmp_path, old, new, "x16 repair +0.144;连 0.75 UI 也都过") == []
     assert _gate(drift, tmp_path, old, new, "margin -0.144;eye 0.753") == ["-0.144", "0.753"]
+
+
+def test_gate_history_words_stand_alone_and_end_at_the_clause(drift, tmp_path):
+    """Eighth health check: "以前向时钟" (以 + 前向时钟) and "当时钟树" (当 +
+    时钟树) opened history spans, a word span ran past "，", "目前" counted as
+    "前", a since-note with any number in it exempted the value before it,
+    and "dcd_ui = 0.12:" read as a release. Each held today's numbers back."""
+    old, new = "eye 0.643 sigma 331.5\n", "eye 0.633 sigma 330.0\n"
+    for doc in ("以前向时钟为参考,残余 331.5 fs", "当时钟树带宽 8 GHz 时残余 331.5 fs", "此前的判据已撤，残余 331.5 fs",
+                "Results at 1e-27 were dropped. Now 331.5 fs", "目前 331.5 fs", "当前 331.5 fs",
+                "残余 331.5 fs(0.17.0 起 32 GT/s 按 1e-15 判)", "dcd_ui = 0.12:残余 331.5 fs"):
+        assert _gate(drift, tmp_path, old, new, doc) == ["331.5"], doc
+    # the forms that are history stay exempt
+    for doc in ("以前 331.5 fs", "当时 331.5 fs", "此前 88 / 331.5", "残余 331.5 fs(0.18.0 起 330.0 fs)"):
+        assert _gate(drift, tmp_path, old, new, doc) == [], doc
+
+
+def test_gate_reads_the_spec_table_of_the_repo_it_checks(drift, tmp_path):
+    """Eighth health check: ``stale`` read the spec table of this checkout,
+    not of the repo under test, so ``_gate``'s own table was never used. A
+    two-decimal number is a quote of the table only if that table holds it;
+    the refusal lists each doc number once, however many lines it quotes."""
+    old, new = "eye 0.753 x\neye 0.753 y\n", "eye 0.815 x\neye 0.815 y\n"
+    assert _gate(drift, tmp_path, old, new, "连 0.75 UI 也都过") == []
+    (tmp_path / "src" / "d2d_link" / "vendor" / "spec_sources" / "data" / "t.yaml").write_text("entries:\n  w: {value: 0.99}\n",
+                                                                                                encoding="utf-8")
+    drift.spec_values.cache_clear()
+    exp, nw = tmp_path / "expected", tmp_path / "new"
+    assert [h[2] for h in drift.blocking_quotes(exp, nw, tmp_path)] == ["0.75"]      # once, though two lines moved

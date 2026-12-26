@@ -283,23 +283,40 @@ _SINCE_AFTER = re.compile(r"\s*(?:起|之后|以后|开始|onwards)")
 _BEFORE_AFTER = re.compile(r"\s*(?:前|之前|以前|及以前|为止|时|:|：)")
 _SEGMENT_END = re.compile(r"[;；。|)）]")
 _TARGET_CTX = re.compile(r"目标|眼罩|综述|对|target|vs|≥|>=|survey|spec", re.I)
-_PAST_BEFORE = re.compile(r"(?:前|此前|以前|原来|旧值|was)\s*[:：]?\s*$")
+_PAST_BEFORE = re.compile(r"(?:(?<![目当])前|此前|以前|原来|旧值|was)\s*[:：]?\s*$")   # not 目前 / 当前 (now)
 # a span of history opened by a word, not a release tag: "此前 88 / 119.9",
 # "1e-27 时 204.1 mV / 0.709 UI" (the BER every rate was judged at before
 # 0.17.0); it runs to the clause's end unless "现在" / "今天" / "now" turns back
 # to today first (seventh health check: 0.17.0's conversion flagged 593 quotes,
 # nearly all of them labelled history like these)
-_HISTORY_MARK = re.compile(r"此前|以前|原来|旧值|当时|1e-27\s*(?:时|下)|\b[Aa]t 1e-27\b|\bbefore 0\.\d+(?:\.\d+)?")
+# The words must stand alone: "以前向时钟" is 以 + 前向时钟 and "当时钟树" 当 + 时钟树
+# (eighth health check: both hid today's numbers in this forwarded-clock library).
+_HISTORY_MARK = re.compile(r"此前|以前(?!向)|原来|旧值|当时(?!钟)|1e-27\s*(?:时|下)|\b[Aa]t 1e-27\b|\b[Bb]efore 0\.\d+(?:\.\d+)?")
+# ... and their spans end at a comma or a sentence's full stop as well: "此前的 1e-27 判据已撤，眼宽 0.643 UI"
+_WORD_SPAN_END = re.compile(r"[;；。|)），,]|\.(?:\s|$)")
 # "(0.714 at 1e-27, ...)", "(23 % at 1e-27)": the number right before the label is the old one
 # (not "0.686 UI(1e-27 时 0.613)": that bracket labels the numbers inside it)
 _HISTORY_AFTER = re.compile(r"\s*[A-Za-zµ/%·]*\s*at 1e-27\b")
 _OPEN = re.compile(r"\s*[(（]")
-_LEAD = re.compile(r"^[\s>*\-+|·]*(?:\*\*)?")
 _HISTORY_STOP = re.compile(r"现在|今天|\bnow\b")
 # a value directly followed by its replacement since a release: "今天 331.5 fs
-# (0.18.0 起 331.6)" -- the number before the bracket is the superseded one
-# ... only when a number follows "起": "226.5 fs(0.13.7 起剖面本身...)" is a since-note about a current value
-_SUPERSEDED_AFTER = re.compile(r"\s*[A-Za-zµ/%·]*\s*[(（]\s*0\.\d+(?:\.\d+)?\s*(?:起|之后|onwards)\s*[-+]?\d")
+# (0.18.0 起 331.6)" -- the number before the bracket is the superseded one,
+# when the number after "起" is the same quantity (its unit, if it has one, and
+# within 1.5x): "0.643 UI(0.17.0 起 32 GT/s 按 1e-15 判)" and "226.5 fs(0.13.7
+# 起剖面本身...)" are since-notes about a current value (eighth health check)
+_SUPERSEDED_AFTER = re.compile(r"\s*([A-Za-zµ/%·]*)\s*[(（]\s*0\.\d+(?:\.\d+)?\s*(?:起|之后|onwards)\s*"
+                               r"([-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)\s*([A-Za-zµ/%·]*)")
+
+
+def _superseded(tok: str, tail: str) -> bool:
+    """Whether ``tok`` is the old value in "X unit(0.x 起 Y unit)"."""
+    m = _SUPERSEDED_AFTER.match(tail)
+    if not m:
+        return False
+    x, y = abs(float(tok)), abs(float(m.group(2)))
+    if x == 0.0 or not (x / 1.5 <= y <= 1.5 * x):
+        return False
+    return not m.group(3) or m.group(3) == m.group(1)
 _TARGET_AFTER = re.compile(r"\s*(?:[A-Za-zµ/%-]+\s*){0,3}(?:target|目标|tier|分档)", re.I)   # "0.75 UI (eye-width) target"
 
 
@@ -310,16 +327,22 @@ def current_minor(repo: Path = REPO) -> int:
     return int(m.group(1)) if m else 10 ** 6
 
 
-def _clause_end(plain: str, start: int) -> int:
-    """Where a span of history that begins at ``start`` ends: the next ";" "。"
-    "|" or closing bracket -- skipping a bracketed note that opens right at
-    the start ("1e-27 时(0.14.0–0.16.1)是 0.709 ...": the bracket labels the
-    span, it does not end it)."""
-    m = _OPEN.match(plain, start)
-    if m:
-        close = re.compile(r"[)）]").search(plain, m.end())
-        start = close.end() if close else start
-    end = _SEGMENT_END.search(plain, start)
+def _clause_end(plain: str, start: int, skip_bracket: bool = False, ends=_SEGMENT_END) -> int:
+    """Where a span of history that begins at ``start`` ends: the next match
+    of ``ends`` (";" "。" "|" or a closing bracket). With ``skip_bracket`` a
+    bracketed note that opens right at the start is stepped over ("1e-27
+    时(0.14.0–0.16.1)是 0.709 ...": after a history word the bracket labels
+    the span). Never after a release tag: "**0.17.0(32 GT/s 1e-15)**:x1
+    +0.205" labels the regime still in force exactly as "0.14.1(...):x1
+    +0.091" labels a past one, and only a reader can tell them apart -- 0.18.8
+    stepped over both and hid 175 of 2577 doc numbers, today's x1 / x16
+    margins among them (eighth health check)."""
+    if skip_bracket:
+        m = _OPEN.match(plain, start)
+        if m:
+            close = re.compile(r"[)）]").search(plain, m.end())
+            start = close.end() if close else start
+    end = ends.search(plain, start)
     return end.start() if end else len(plain)
 
 
@@ -345,22 +368,19 @@ def history_spans(plain: str, minor: int) -> tuple[list[tuple[int, int]], set[in
         v = int(m.group(1))
         if not three and not (10 <= v <= minor + 1 and _RELEASE_CTX.match(tail)):
             continue
+        if not three and re.search(r"[=≈]\s*$", plain[:m.start()]):
+            continue                                  # "dcd_ui = 0.12:": a setting, not a release
         starts.add(m.start())
         if (v < minor and not _SINCE_AFTER.match(tail)) or _BEFORE_AFTER.match(tail):
             stop = _clause_end(plain, m.end())
-            if re.match(r"\s*[)）]", tail) and re.search(r"0\.\d+(?:\.\d+)?\s*[–-]\s*$", plain[:m.start()]):
-                # a closed range of releases closes the bracket: "(0.14.1–0.16.1)正相反:
-                # x1 +0.091 ..." dates the clause after it. A single "(0.14.0)" does
-                # not: it is as often a since-note on a current number
+            if v < minor and re.match(r"\s*[)）]", tail) and re.search(r"0\.\d+(?:\.\d+)?\s*[–-]\s*$", plain[:m.start()]):
+                # a closed range of releases, both older, closes the bracket:
+                # "(0.14.1–0.16.1)正相反:x1 +0.091 ..." dates the clause after it.
+                # A single "(0.14.0)" does not: it is as often a since-note
                 stop = _clause_end(plain, stop + 1)
-            if _LEAD.match(plain).end() == m.start() and v < minor:
-                # a line opened by an older release ("0.13.3 重跑:..."): a history
-                # bullet, to its sentence's end
-                end = re.compile(r"[。|]").search(plain, m.end())
-                stop = max(stop, end.start() if end else len(plain))
             spans.append((m.end(), stop))
     for m in _HISTORY_MARK.finditer(plain):
-        stop = _clause_end(plain, m.end())
+        stop = _clause_end(plain, m.end(), skip_bracket=True, ends=_WORD_SPAN_END)
         back = _HISTORY_STOP.search(plain, m.end(), stop)
         spans.append((m.end(), back.start() if back else stop))
     return spans, starts
@@ -396,7 +416,7 @@ def doc_numbers(path: Path, rel: str) -> list[DocNumber]:
                 continue
             if _PAST_BEFORE.search(plain[max(0, m.start() - 6):m.start()]):
                 continue                              # "(之前 268.7)": history without a release tag
-            if _SUPERSEDED_AFTER.match(plain[m.end():]) or _HISTORY_AFTER.match(plain[m.end():]):
+            if _superseded(m.group(0), plain[m.end():]) or _HISTORY_AFTER.match(plain[m.end():]):
                 continue                              # "331.5 fs(0.18.0 起 331.6)", "0.714 at 1e-27": the old value
             if float(m.group(0)) != 0.0:
                 ctx = bool(_TARGET_CTX.search(plain[max(0, m.start() - 16):m.start()])
@@ -462,12 +482,12 @@ def spec_values(repo: Path = REPO) -> frozenset:
     return frozenset(out)
 
 
-def stale(change: Change, index: DocIndex) -> list[tuple[DocNumber, str, str | None, str]]:
+def stale(change: Change, index: DocIndex, repo: Path = REPO) -> list[tuple[DocNumber, str, str | None, str]]:
     """The doc numbers that quote a value this change moved:
     (doc number, old, new, scope)."""
     ex = change.example[:2]
     hits = []
-    targets = spec_values()
+    targets = spec_values(repo)
     for o, n in change.pairs:
         ov = float(o)
         nv = float(n) if n is not None else None
@@ -769,7 +789,7 @@ def compare(expected: Path, new: Path, repo: Path = REPO, out=None) -> int:
             print(f"  + {ch.new_line.strip()}" if ch.new_line is not None else "  + (gone)", file=out)
             if ch.old_line is None:
                 continue
-            hits = stale(ch, docs)
+            hits = stale(ch, docs, repo)
             for d, o, nn, where in hits:
                 print(f"      {d.path}:{d.lineno}  '{d.tok}'  ({o} -> {nn if nn is not None else '?'}; "
                       f"{where})", file=out)
@@ -799,7 +819,7 @@ def blocking_quotes(expected: Path, new: Path, repo: Path = REPO, only=()) -> li
     elsewhere in a doc are often history ("0.11: 0.774") and only reported."""
     exp = {p.stem: p for p in expected.glob("*.txt")}
     docs = None
-    out = []
+    out, seen = [], set()
     for p in sorted(new.glob("*.txt")):
         if (only and not any(p.stem.startswith(o) for o in only)) or p.stem not in exp:
             continue
@@ -811,8 +831,9 @@ def blocking_quotes(expected: Path, new: Path, repo: Path = REPO, only=()) -> li
         for ch in changes(p.stem, a, b):
             if ch.old_line is None:
                 continue
-            for d, o, nn, where in stale(ch, docs):
-                if where == "block":
+            for d, o, nn, where in stale(ch, docs, repo):
+                if where == "block" and (d.path, d.lineno, d.tok) not in seen:
+                    seen.add((d.path, d.lineno, d.tok))       # once per doc number, not per output line it quotes
                     out.append((d.path, d.lineno, d.tok, o, nn))
     return out
 
