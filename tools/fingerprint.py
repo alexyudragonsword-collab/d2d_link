@@ -89,8 +89,11 @@ def _guarded(fn):
 
 def _small(cfg, n_symbols: int = 20_000):
     # a coarse bathtub is enough to pin every code path; the full one is minutes on a x64 module
+    # workers=0: the module lanes in parallel (0.18.6). The results are bit for bit
+    # the sequential ones, so CI's fingerprint job -- base recorded sequentially
+    # by an older tool, head in parallel -- checks that claim on every push
     return dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, n_symbols=n_symbols, engine="both",
-                                                            stat_phase_points=16))
+                                                            stat_phase_points=16, workers=0))
 
 
 def record_configs() -> dict:

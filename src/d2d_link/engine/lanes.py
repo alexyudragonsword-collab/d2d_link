@@ -12,6 +12,7 @@ the link by its worst lane. A single lane is the same code with count = 1.
 from __future__ import annotations
 
 import dataclasses
+import os
 import math
 from dataclasses import dataclass, field
 
@@ -235,6 +236,51 @@ def file_per_lane(cfg: LinkConfig) -> bool:
     return file_lanes(ch.file, ch.touchstone_lanes) == cfg.lanes.count + cfg.lanes.spare_count
 
 
+
+def _run_lane(cfg: LinkConfig, clock: ForwardedClock, job: tuple) -> StatResult:
+    """One distinct lane's statistical run. A reverse-direction neighbour
+    whose phase is free is run at every candidate phase and the worst kept."""
+    lane, lresp, aggr, resid = job
+    if any(a[0] == "next" and a[1] is None for a in aggr):
+        best = None
+        for ph in REVERSE_PHASES:
+            cand = StatisticalEngine(cfg, lresp, clock, tuple((d, sk) for d, sk, _ in _with_next_phase(aggr, ph))).run(lane, resid)
+            if best is None or cand.margin < best[1].margin:
+                best = (ph, cand)
+        ph, r = best
+        r.extras["reverse_phase_ui"] = ph
+        return r
+    return StatisticalEngine(cfg, lresp, clock, tuple((d, sk) for d, sk, _ in aggr)).run(lane, resid)
+
+
+def _run_lane_star(args):
+    return _run_lane(*args)
+
+
+def _run_lanes(cfg: LinkConfig, clock: ForwardedClock, jobs: list[tuple]) -> list[StatResult]:
+    """The distinct lanes, in order; with ``sim.workers`` > 1 in that many
+    processes (0: one per core). Each lane's run is self-contained and
+    deterministic, so the results are bit for bit the sequential ones
+    (0.18.6; ``tests/test_lanes.py``) -- only the wall clock changes."""
+    workers = cfg.sim.workers or (os.cpu_count() or 1)
+    workers = min(workers, len(jobs))
+    if workers <= 1:
+        return [_run_lane(cfg, clock, job) for job in jobs]
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor
+
+    # fork where it exists, chosen explicitly (Python 3.14 makes forkserver the
+    # default): forkserver and spawn re-import the caller's __main__ in every
+    # worker, so an example script without an `if __name__ == "__main__"` guard
+    # would run itself again per worker, and code fed on stdin cannot start at
+    # all (tried in 0.18.6). Forking a multi-threaded process draws a Python
+    # DeprecationWarning (a lock held by another thread at fork time could
+    # deadlock the child); the lane workers take no such lock. Spawn elsewhere
+    # (Windows): there the caller needs the __main__ guard.
+    ctx = mp.get_context("fork" if "fork" in mp.get_all_start_methods() else "spawn")
+    with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
+        return list(pool.map(_run_lane_star, [(cfg, clock, job) for job in jobs]))
+
 def run_link(cfg: LinkConfig, resp: LinkResponse | None = None) -> LinkResult:
     resp = resp if resp is not None else link_response(cfg)
     per_lane = file_per_lane(cfg)
@@ -244,10 +290,9 @@ def run_link(cfg: LinkConfig, resp: LinkResponse | None = None) -> LinkResult:
     skews = physical_skews_ps(cfg)
     active = [(lane, phys) for lane, phys in enumerate(lm.logical_to_physical) if phys not in lm.unrepaired]
     aggr = {phys: aggressors_of(cfg, lm, phys, skews) for _, phys in active}
-    stat = []
-    seen: dict[tuple, StatResult] = {}
     through: dict[tuple, LinkResponse] = {}
     lane_resp = {}
+    keys, jobs = [], {}
     for lane, phys in active:
         lines = coupled_lines(cfg, phys)
         if per_lane:
@@ -262,32 +307,21 @@ def run_link(cfg: LinkConfig, resp: LinkResponse | None = None) -> LinkResult:
             if lines not in through:
                 through[lines] = lane_response(cfg, resp, lines)
             lane_resp[phys] = through[lines]
-        key_aggr = tuple((d, sk) for d, sk, _ in aggr[phys])
         resid = residual_skew_ui(cfg, skews[phys], clock.alpha > 0.0)
-        key = (key_aggr, resid, lines, phys if per_lane else None)
-        if key in seen:
+        key = (tuple((d, sk) for d, sk, _ in aggr[phys]), resid, lines, phys if per_lane else None)
+        keys.append(key)
+        if key not in jobs:
             # the same neighbours at the same relative skews and the same
             # residual: the statistical result is the same lane for lane
-            # (the engine is deterministic), so it is reused, not recomputed
-            stat.append(dataclasses.replace(seen[key], lane=lane))
-            if "reverse_phase_ui" in seen[key].extras:
-                aggr[phys] = _with_next_phase(aggr[phys], seen[key].extras["reverse_phase_ui"])
-            continue
-        if any(a[0] == "next" and a[1] is None for a in aggr[phys]):
-            # the return module's phase is free: run each candidate, keep the worst
-            best = None
-            for ph in REVERSE_PHASES:
-                cand = StatisticalEngine(cfg, lane_resp[phys], clock,
-                                         tuple((d, sk) for d, sk, _ in _with_next_phase(aggr[phys], ph))).run(lane, resid)
-                if best is None or cand.margin < best[1].margin:
-                    best = (ph, cand)
-            ph, r = best
-            r.extras["reverse_phase_ui"] = ph
-            aggr[phys] = _with_next_phase(aggr[phys], ph)
-            seen[key] = r
-        else:
-            seen[key] = StatisticalEngine(cfg, lane_resp[phys], clock, key_aggr).run(lane, resid)
-        stat.append(seen[key])
+            # (the engine is deterministic), so it is computed once
+            jobs[key] = (lane, lane_resp[phys], aggr[phys], resid)
+    seen = dict(zip(jobs, _run_lanes(cfg, clock, list(jobs.values()))))
+    stat = []
+    for (lane, phys), key in zip(active, keys):
+        r = seen[key]
+        stat.append(r if r.lane == lane else dataclasses.replace(r, lane=lane))
+        if "reverse_phase_ui" in r.extras:
+            aggr[phys] = _with_next_phase(aggr[phys], r.extras["reverse_phase_ui"])
     time: list[TimeResult] = []
     if cfg.sim.engine in ("time", "both"):
         n_active = len(stat)
