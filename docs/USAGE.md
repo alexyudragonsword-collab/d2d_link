@@ -15,6 +15,9 @@ python examples/09_receiver_front_end.py     # 收端前端带宽、噪声口径
 python examples/10_clock_tree_design.py      # 树延时 × 树带宽 × PLL 底噪 × 剖面口径:过的边界,约 5 分钟
 python examples/11_module_jitter_budget.py   # x16 模块能承受的抖动 σ* 与各杠杆,约 3–4 分钟
 python examples/12_eye_width_attribution.py  # 每个配置的眼宽缺口按 串扰 / 抖动 / PI 步长 拆(Shapley),约 3 分钟
+python examples/13_sensitivity.py            # 每个配置的敏感性:哪些估计会翻判定,约 7 分钟
+python examples/14_repair_margin.py          # x16 repair 的余量靠什么、各杠杆扛得住多少 PLL 剖面平移,约 2 分钟
+python examples/15_quarter_rate_clock.py     # 四分之一速率前向时钟(forwarded_qdr)、I/Q 偏差与 4 相发生器抖动
 pytest -q
 ```
 

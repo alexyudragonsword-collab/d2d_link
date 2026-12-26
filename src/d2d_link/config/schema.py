@@ -143,7 +143,7 @@ class ChannelConfig:
                                                                                 # or a single-ended 2N-port: ports 1..N the
                                                                                 # near ends of lanes 0..N-1, N+1..2N the far ends
     touchstone_lanes: Optional[int] = None      # N for a single-ended file; None -> ports / 2
-    trace_pitch_um: Optional[float] = None      # centre-to-centre lane pitch; None -> the package's bump pitch (survey)
+    trace_pitch_um: Optional[float] = None      # centre-to-centre lane pitch; None -> the package's bump pitch (spec table)
     trace_width_um: Optional[float] = None      # None -> PACKAGE_STACKUP (source: model)
     dielectric_height_um: Optional[float] = None
     eps_r: Optional[float] = None

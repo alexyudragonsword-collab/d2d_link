@@ -320,8 +320,8 @@ def sensitivity_markdown(sens: dict) -> str:
     n = sens["nominal"]
     lines = ["## Sensitivity", "",
              f"Nominal: {'PASS' if n['passes'] else 'FAIL'}, worst lane {n['worst_lane']} margin {n['margin']:+.3f} "
-             f"(min eye {n['eye_height_mv']:.1f} mV / {n['eye_width_ui']:.3f} UI). Each estimate (source: model) and "
-             "unverified number (source: survey), and each jitter the config claims, moved -20 % / +20 % (dB levels and "
+             f"(min eye {n['eye_height_mv']:.1f} mV / {n['eye_width_ui']:.3f} UI). Each estimate (source: model), "
+             "each table number the verdict leans on (bump pitch, eye-mask targets) and each jitter the config claims, moved -20 % / +20 % (dB levels and "
              "profile shifts -/+ 3 dB; targets -/+ 10 mV, 0.05 UI); "
              "margin = min(eye height, eye width) relative to its target, worst lane.", "",
              "| parameter | source | nominal | low -> verdict (margin) | high -> verdict (margin) | flips |",

@@ -58,7 +58,7 @@ authoring_mode: ai_generated
   `tests/test_spec_sources.py::test_bundled_configs_stay_inside_the_survey_envelope` 仍断言配置摆幅等于表值。
 - **2026-11-14(0.17.0,issue #2 第 1 点)眼罩口径:保留含抖动的比法,标明比规范严**。原文的眼罩是信道合规判据(无噪、无抖的行为级 TX/RX 看信道自己的眼);
   本库的眼含时钟路径残余抖动、收端噪声与串扰。用户选保留(设计裕度口径),不另算信道眼;`report.MASK_CRITERION` 进报表 JSON(`mask_criterion`)、Markdown 的 Targets 节与 GUI 判定卡。
-  后果:本库的「不过」不等于不合规 —— x5 耦合 0.572 UI 是含抖动的眼。
+  后果:本库的「不过」不等于不合规 —— x5 耦合 0.643 UI(1e-15;1e-27 时 0.572)是含抖动的眼。
 - **2026-11-14(0.16.1,issue #2)重新 pin 到 spec_sources@bbc0ccb**:15 条 survey → spec,值与单位一条没动,指纹 3597 个值逐位不变,
   报表与示例的出处标签从 survey 变 spec;GUI 的来源 chip 改取表条目自己的标签(此前写死 survey)。issue 的四个判定点(眼罩口径、32 GT/s 原始 BER、
   发送摆幅、quarter-rate 时钟)另起提交,见 ROADMAP P1 #1。另:旧 cite 说"白皮书写 BER < 1e-27",是错的(白皮书没写这个数),spec_sources 已改。
@@ -77,6 +77,7 @@ authoring_mode: ai_generated
   (ResearchGate 395249532)对规范的转述:"4–16 GT/s 要求 EH/EW = 40 mV / 0.75 UI,24–32 GT/s 为 40 mV / 0.65 UI"。只读到检索摘要,论文与规范原文都未读,**未核实**。
   **更正(0.16.1)**:spec_sources 用 Hot Chips 2023 教程 slide 61 核实,0.65 UI 属实,条目改 `source: spec`;判定不变。
   它翻转了四个 bundled 配置的判定(x1 / x16 模块 / x16 repair / x64 spare 由不过变过),x5 仍不过;原文若仍是 0.75,删这一条(0.14.5 起合成 `@24-32` 一条)即回到 0.13。
+  **更正(第七次体检)**:0.65 UI 0.16.1 起已核实,这个条件句不再成立;且 1e-15 下即使回到 0.75 UI,x1(0.783)、x16 模块(0.764)、x64 spare(0.777)仍过,只有 x16 repair(0.744)与 x5 不过。
 - 敏感性:`tools/budget_report.py --sensitivity` 对每条估计 ±20%(dB 值与剖面整体平移 ±3 dB;0.13.3 起含配置里的抖动值;眼罩目标 ±10 mV / ±0.05 UI)重跑,表里标出翻转结论的参数。
   **0.17.0(原始 BER 按速率表,32 GT/s 1e-15;示例 13)**:x1 +0.205、x16 模块 +0.175、x16 repair +0.144、x64 spare +0.195,**什么都不翻**
   (最近的都是目标 0.70 UI:+0.119 / +0.091 / +0.063 / +0.109;x16 repair 的 PLL 剖面 +3 dB 由 −0.034 变 +0.101,平坦前端 32 GHz 由 −0.014 变 +0.109);
