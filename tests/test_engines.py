@@ -2,6 +2,7 @@
 under LTI + Gaussian noise wherever it can count errors."""
 
 import dataclasses
+import math
 
 
 from conftest import PROFILE, REPO
@@ -18,6 +19,8 @@ def _ratio(cfg):
     s = run_statistical(cfg)
     t = run_time(cfg, phase_ui=s.phase_ui)
     assert t.n_errors >= 25, f"too few errors to compare: {t.n_errors}"
+    # the "~1e-4" points: hold them there (4.7e-4 / 1.3e-4 / 3.6e-4 at the seventh health check)
+    assert 3e-5 < s.ber < 3e-3, s.ber
     return t.ber / s.ber, s, t
 
 
@@ -47,7 +50,8 @@ def test_statistical_is_the_default_engine():
     assert cfg.sim.engine == "statistical"
     res = run_link(dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, stat_phase_points=16)))
     assert res.time == [] and len(res.stat) == 1
-    assert res.stat[0].ber < 1e-27                       # the target no time run could check
+    s = res.stat[0]                                       # its BER is 0.0 in float: compare in the log domain
+    assert s.log10_ber < math.log10(s.target_ber) - 100   # far below the 1e-15 target no time run could check
 
 
 def test_both_engines_through_run_link():
@@ -60,24 +64,22 @@ def test_both_engines_through_run_link():
 
 
 def test_reach_is_within_2x_of_the_survey():
-    """The brief's acceptance: the channel-limited reach of the milestone-1
-    link is within 2x of the package's survey reach. Since phase 15 the
-    bundled clock tree (30 ps against the PLL floor held to fs/2) fails the
-    0.75 UI target at every length on its own -- 2 mm reads 0.745 UI -- so the
-    channel's reach is measured with an ideal tree (no common-mode leak):
-    25 mm, 1.0x."""
+    """The brief's acceptance: the reach of the milestone-1 link is within 2x
+    of the package's table reach (25 mm). With the bundled tree, at the 32
+    GT/s raw BER 1e-15 and the 0.65 UI tier (0.17.0) the last passing length
+    is 50 mm -- exactly 2.00x, on the criterion's edge (example 02). Until the
+    seventh health check this ran an ideal tree on a 10..60 mm grid that
+    skipped 50 mm and could not see that edge; 0.13's docstring (0.75 UI, no
+    length passes) had outlived two target changes."""
     from d2d_link.spec import survey
 
     cfg = load_config(REPO / "configs" / "standard_32g_x1.yaml")
-    cfg = dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, stat_phase_points=16),
-                              clocking=dataclasses.replace(cfg.clocking, tree_delay_ps=0.0, tree_bw_hz=None))
+    cfg = dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, stat_phase_points=16))
     reach = survey("reach_mm", cfg.package.kind).value
-    last_pass = None
-    for length in (10.0, 20.0, 30.0, 40.0, 60.0):
-        r = run_statistical(dataclasses.replace(cfg, channel=dataclasses.replace(cfg.channel, length_mm=length)))
-        if r.passes:
-            last_pass = length
-    assert last_pass is not None and 0.5 <= last_pass / reach <= 2.0, (last_pass, reach)
+    verdict = {length: run_statistical(dataclasses.replace(cfg, channel=dataclasses.replace(cfg.channel, length_mm=length))).passes
+               for length in (45.0, 50.0, 55.0)}
+    assert verdict == {45.0: True, 50.0: True, 55.0: False}, verdict
+    assert 50.0 / reach == 2.0                                      # on the edge: a longer reach would leave the 2x band
 
 
 def test_one_in_a_million_point_within_2x():
@@ -104,7 +106,9 @@ def test_one_in_a_million_point_within_2x():
     s = run_statistical(tuned)
     assert 5e-7 < s.ber < 2e-6
     t = run_time(tuned, phase_ui=s.phase_ui)
-    assert t.n_errors >= 10, t.n_errors
+    # independent events, not errors: the pitfall is clustered errors (35 in 35
+    # bursts at the seventh health check; ~25 expected)
+    assert t.n_errors >= 10 and t.error_bursts >= 20, (t.n_errors, t.error_bursts)
     assert 0.5 < t.ber / s.ber < 2.0, (t.ber, s.ber, t.n_errors)
 
 

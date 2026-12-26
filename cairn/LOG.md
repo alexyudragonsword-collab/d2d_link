@@ -3,6 +3,14 @@
 本文件按倒序记录实质性进展 —— 最新条目在本行正下方。每条保持简短(数字原值、被推翻的判断、下一步),
 结论沉淀进 `cairn/<topic>.md`。
 
+## 2026-12-26 · 第七次体检 B 组:测试缺口(feat/health7-tests,0.18.4,不动数)
+
+- 新 `tests/test_verdicts.py`:五个 bundled 判定 / 眼宽 / 裕度(16 点网格约 20 s);x5 0.6432 FAIL,容差不再跨 0.65(旧 0.647 ± 0.01)。
+- x1 前端 13.5 GHz FAIL 0.6449 / 14.0 GHz PASS 0.6543;reach(bundled 树)45 / 50 过、55 不过 = 2.00×。
+- 铁律 3:1e-6 点 35 误码 35 簇,要求簇 ≥ 20;1e-4 三点加 BER 窗;深度测试断言 BER 在目标 ×/÷2。
+- 被推翻:「vendor_check 有自测」—— 测试 job 里永远跳过;现在 vendor-drift job 带 sibling 跑、跳过即红。
+- 余项:`test_causal` 跳过 x64(ROADMAP P2 #5)。下一步:C 组(文档)。
+
 ## 2026-12-26 · 第七次体检 D 组:构建与记录(feat/health7-build-records,0.18.3,不动数)
 
 - license 改 SPDX、setuptools ≥ 77:wheel 元数据 `License-Expression: MIT`,弃用提示消失(期限 2027-02-18)。

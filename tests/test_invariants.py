@@ -13,9 +13,12 @@ _SPEC_LITERALS = re.compile(r"\b(?:4|8|12|16|24|32)(?:\.0)?e9\b|\b1(?:\.0)?e-27\
 # that owns it (the table is the only place these may be written)
 _SPEC_ASSIGNMENTS = re.compile(
     r"data_rate_gtps\s*=\s*[0-9]|swing_vpp\s*=\s*0\.4\b|length_mm\s*=\s*(?:25|2)\.0\b|"
-    r"\b1(?:\.0)?e-27\b|eye_height_mv\s*=\s*40|eye_width_ui\s*=\s*0\.75")
-# the two schema defaults that still carry a survey number; phase 5 of the
-# plan resolves them from the table and removes this allowance
+    r"\b1(?:\.0)?e-27\b|eye_height_mv\s*=\s*40|eye_width_ui\s*=\s*0\.(?:75|65)\b|"
+    # the targets that decide today's verdicts (1e-15 at 32 GT/s since 0.17.0, 0.65 UI since 0.14.0;
+    # seventh health check): only as an assignment, 1e-15 is also the fs scale
+    r"\b(?:ber|target_ber|raw_ber_target)\s*=\s*1(?:\.0)?e-15\b")
+# the two schema defaults that carry a table number on purpose: the default
+# rate, and the swing kept at the spec minimum (issue #2 point 3, 0.17.0)
 _ALLOWED = {("config/schema.py", "data_rate_gtps = 32"), ("config/schema.py", "swing_vpp = 0.4")}
 
 

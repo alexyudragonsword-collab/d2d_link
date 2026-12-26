@@ -4,6 +4,25 @@
 
 ---
 
+## [0.18.4] — 2026-12-26 — 第七次体检 B 组:测试缺口(不动数)
+
+- **判定进了套件**:新 `tests/test_verdicts.py` 钉住五个 bundled 配置的判定、最差 lane 眼宽(±0.001 UI)与裕度(±0.002),并断言容差不跨目标线
+  (16 点网格,共约 20 s)。此前只有 examples/expected 守模块判定(examples-full 有路径过滤、不是合并必需),套件里只钉了 x1;
+  x5(0.643 UI,差 0.007)在 `test_statistical.py:92` 的 0.647 ± 0.01 里,容差跨过了 0.65 —— 收到 ± 0.002 并断言 < 0.65。
+- **前端翻转带宽**:x1 一阶收端前端 13.5 GHz 不过(0.6449 UI)、14.0 GHz 过(0.6543),对应 ROADMAP P2 #2 的 13.61–13.84 GHz。
+- **reach 的 2× 边**:`test_reach_is_within_2x_of_the_survey` 改用 bundled 时钟树、长度 45 / 50 / 55 mm:50 mm 过、55 mm 不过,50 / 25 = 2.00×,正压在判据边上;
+  旧版用理想树、网格 10…60 mm 跳过 50 mm,docstring 还是 0.13(0.75 UI、没有长度通过)。
+- **字面量守卫查决定判定的值**:铁律 1 / 5 的守卫此前只查 1e-27 与 0.75;加上 0.65 与「把 1e-15 赋给 BER」(裸 1e-15 也是 fs 换算系数,只按赋值查)。今天没有违例。
+- **铁律 3 收紧**:三个约 1e-4 的点加 BER 窗(3e-5…3e-3,今天 4.7e-4 / 1.3e-4 / 3.6e-4);1e-6 点要求 ≥ 20 个独立簇(今天 35 误码 35 簇);每周深度测试断言统计 BER 在目标 ×/÷2 内、簇 ≥ 15。
+- **空洞断言**:两处在比 0.0 == 0.0 的 BER:单 lane 对模块 lane 0 改比眼宽、log10 BER 与整条浴盆;默认引擎测试改在 log 域比目标(1e-15,不是 1e-27)。
+- **新功能的直接测试**:报表 JSON 的 `clock_scheme` 与 `mask_criterion`、Markdown 的「8 GHz QDR」与判据句、GUI 页头的时钟行与判定卡的判据句、
+  眼宽行的 off_table 注(20 GT/s)、`source_of` 的 survey 分支与三个目标路径。GUI 部分无 dash 时跳过。
+- **vendor_check 的自测在 CI 里真的跑**:它们在测试 job 里永远因没有 sibling 而跳过;vendor-drift job 现在带着 sibling 跑 `tests/test_vendor_check.py`,跳过即红。
+- 过时的测试 docstring / 注释:「51-100 %」→ 41–100 %、「1e-27 target」、「331.54 -> 331.55」、`bathtub_figure(..., 1e-27, ...)`、模块 docstring 的「1e-27 reach」。
+- 没做:`test_causal` 仍跳过 x64 spare(2 mm 短于 1 UI 保护窗),留在 ROADMAP P2 #5。
+
+---
+
 ## [0.18.3] — 2026-12-26 — 第七次体检 D 组:构建与记录(不动数)
 
 - **构建(有期限)**:`pyproject.toml` 的 `license = { text = "MIT" }` 改为 SPDX 字符串 `license = "MIT"`,setuptools 下限 64 → 77(SPDX 写法要 77)。

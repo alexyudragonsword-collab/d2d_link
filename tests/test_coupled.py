@@ -192,7 +192,7 @@ def test_sensitivity_knob_defects_from_the_fourth_health_check(budget_tool):
     m = load_config(REPO / "configs" / "standard_32g_x16_module.yaml")
     knobs = {k["label"]: k for k in budget_tool.sensitivity_knobs(m)}
     assert knobs["xtalk_adjacent_db"]["pin"] == {"channel.xtalk_second_db": knobs["xtalk_second_db"]["nominal"]}
-    assert "clock_path_rj_s" not in knobs                     # behind the 1 MHz local PLL: 331.54 -> 331.55 fs
+    assert "clock_path_rj_s" not in knobs                     # behind the 1 MHz local PLL: 331.62 fs either way
     assert "data_path_rj_s" in knobs
     shifted = dataclasses.replace(m, clocking=dataclasses.replace(m.clocking, pll_shift_db=6.0))
     assert {k["label"]: k for k in budget_tool.sensitivity_knobs(shifted)}["pll_shift_db"]["source"] == "config"

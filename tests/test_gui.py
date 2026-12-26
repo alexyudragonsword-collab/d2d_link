@@ -180,7 +180,7 @@ def test_g2_sections_and_figures(x1_result):
     from d2d_link.gui.sections.lanes import floor_plan, lanes
     from d2d_link.gui.sections.rails import inspector, rates
 
-    fig = bathtub_figure(x1_result["lanes"], 1e-27, 0)
+    fig = bathtub_figure(x1_result["lanes"], x1_result["report"]["targets"]["ber"]["value"], 0)
     assert len(fig.data) == 2            # the lane and its sampling marker
     text = json.dumps([eyes(x1_result, 0).to_plotly_json(), lanes(x1_result, 0).to_plotly_json(),
                        floor_plan(x1_result, 0).to_plotly_json(), inspector(x1_result, 0).to_plotly_json()], default=str)

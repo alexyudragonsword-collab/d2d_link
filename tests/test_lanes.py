@@ -55,7 +55,9 @@ def test_single_lane_is_lane_zero_of_a_module():
     one = run_link(LinkConfig(lanes=LaneConfig(count=1), clocking=ck, sim=sim))
     four = run_link(LinkConfig(lanes=LaneConfig(count=4), clocking=ck, sim=sim))
     assert len(one.stat) == 1 and len(four.stat) == 4
-    assert four.stat[0].ber == one.stat[0].ber and four.stat[0].eye_height_v == one.stat[0].eye_height_v
+    a, b = four.stat[0], one.stat[0]                      # the BER is 0.0 on both: it cannot tell them apart
+    assert a.eye_height_v == b.eye_height_v and a.eye_width_ui == b.eye_width_ui and a.log10_ber == b.log10_ber
+    assert np.array_equal(a.bathtub_ber, b.bathtub_ber)
 
 
 def test_residual_skew_moves_the_lane_off_centre():
@@ -71,8 +73,9 @@ def test_residual_skew_moves_the_lane_off_centre():
 
 
 def test_worst_lane_is_the_one_with_the_smallest_margin():
-    """Every lane's BER at its own eye centre is below float resolution at a
-    1e-27 target; ranking by it picked lane 0 every time (phase-0 finding)."""
+    """Every lane's BER at its own eye centre is below float resolution (the
+    target is 1e-15 at 32 GT/s, 1e-27 below); ranking by it picked lane 0
+    every time (phase-0 finding)."""
     sim = SimConfig(stat_phase_points=16)
     ck = ClockingConfig(pll_profile=PROFILE, data_path_rj_s=200e-15, clock_path_rj_s=200e-15)
     res = run_link(LinkConfig(lanes=LaneConfig(count=2, skew_ps=(0.0, 6.0), deskew_step_ps=20.0),

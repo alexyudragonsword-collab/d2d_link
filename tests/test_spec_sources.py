@@ -96,7 +96,10 @@ def test_code_does_not_hardcode_the_table():
     for p in src.rglob("*.py"):
         if "vendor" in p.parts or p.parent.name == "spec":
             continue
-        for m in re.finditer(r"1(?:\.0)?e-27|\b25\.0\b|\b0\.75\b", code_only(p.read_text(encoding="utf-8"))):
+        # 0.65 (the 24-32 GT/s eye-width tier) and a 1e-15 BER assignment decide today's verdicts;
+        # a bare 1e-15 is also the fs scale, so only as an assignment (seventh health check)
+        for m in re.finditer(r"1(?:\.0)?e-27|\b25\.0\b|\b0\.75\b|\b0\.65\b|ber\s*=\s*1(?:\.0)?e-15\b",
+                             code_only(p.read_text(encoding="utf-8"))):
             hits.append((p.relative_to(REPO), m.group(0)))
     assert not hits, hits
 
@@ -180,7 +183,7 @@ def test_targets_resolve_through_rate_and_package_tiers(monkeypatch):
 def test_bundled_config_jitters_are_the_model_presets():
     """The clock-path jitters every bundled config sets (data / clock path
     white, tree, path wander and its corner) decide the module verdicts
-    (example 12: jitter is 51-100 % of every eye-width gap) and no public
+    (example 12: jitter is 41-100 % of every eye-width gap) and no public
     source gives them: since 0.13.11 they are ``source: model`` presets
     with what is known in their cite, and the configs must say the same
     number (a config that changes one is making its own claim -- then this
