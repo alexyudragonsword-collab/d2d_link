@@ -202,3 +202,34 @@ def test_sensitivity_knob_defects_from_the_fourth_health_check(budget_tool):
     adj = next(r for r in sens["rows"] if r["label"] == "xtalk_adjacent_db")
     assert adj["high"]["passes"] is None and "skipped" in adj["high"] and adj["low"]["passes"] is not None
     assert "n/a (refused by the config)" in budget_tool.sensitivity_markdown(sens)
+
+
+def test_report_and_sensitivity_show_the_deterministic_clock_offsets(budget_tool):
+    """Eighth health check: a QDR I/Q skew of 0.06 UI cost 0.058 UI of eye
+    width and neither the report nor ``--sensitivity`` showed it -- the
+    jitter table is RMS terms only, and the knob filter drops what moves no
+    RMS. The report now prints the phases' offsets and their box beside the
+    table (not in its power sum), and a non-zero offset setting is a knob."""
+    from d2d_link.clock.forwarded import ForwardedClock
+    from d2d_link.config import ClockingConfig
+    from d2d_link.engine import run_link
+
+    ck = ClockingConfig(scheme="forwarded_qdr", pll_profile="data/clock_profiles/bench_markulic16_sspll_40m_10p24g.yaml",
+                        tree_delay_ps=30.0, tree_bw_hz=20e9, dcd_ui=0.02, tx_dcd_ui=0.02, qdr_quadrature_ui=0.06,
+                        tx_qdr_quadrature_ui=0.01)
+    cfg = LinkConfig(channel=ChannelConfig(length_mm=2.0), clocking=ck, sim=SimConfig(stat_phase_points=16))
+    clock = ForwardedClock(cfg)
+    rep = budget_tool.report(cfg, run_link(cfg), clock)
+    so = rep["sampling_offsets"]
+    assert so["offsets_ui"] == list(clock.sampling_offsets_ui()) and len(so["offsets_ui"]) == 4 and so["box_ui"] > 0.06
+    total = next(r for r in rep["jitter_budget"] if r["term"].startswith("total"))
+    assert total["fs"] == pytest.approx(1e15 * math.hypot(clock.budget().total_s, clock.quantisation_sigma_s()))   # the box is not in it
+    md = budget_tool.to_markdown(rep)
+    assert "Deterministic sampling-phase offsets" in md and f"a box {so['box_ui']:.4f} UI wide" in md
+    knobs = {k["label"]: k for k in budget_tool.sensitivity_knobs(cfg)}
+    for name in ("dcd_ui", "tx_dcd_ui", "qdr_quadrature_ui", "tx_qdr_quadrature_ui"):
+        assert knobs[name]["rel"] == 0.2 and knobs[name]["source"] == "config", name
+    plain = LinkConfig(channel=ChannelConfig(length_mm=2.0), sim=SimConfig(stat_phase_points=16))
+    rep0 = budget_tool.report(plain, run_link(plain), ForwardedClock(plain))
+    assert rep0["sampling_offsets"]["box_ui"] == 0.0 and "Deterministic sampling-phase offsets" not in budget_tool.to_markdown(rep0)
+    assert not {"dcd_ui", "tx_dcd_ui", "qdr_quadrature_ui"} & {k["label"] for k in budget_tool.sensitivity_knobs(plain)}

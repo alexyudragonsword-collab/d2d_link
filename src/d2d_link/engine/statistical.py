@@ -135,13 +135,32 @@ def off_table_targets(cfg: LinkConfig) -> dict[str, bool]:
     return {"ber": off_table_ber(cfg), "eye_height_mv": False, "eye_width_ui": off_table_rate(cfg)}
 
 
+# The data rates whose clock-frequency row lists a quarter-rate clock beside
+# the half-rate one: the tutorial's slide 57 table as ``ucie.forwarded_clock``
+# quotes it ("32 | 16, 8; 24 | 12, 6", one frequency for every other rate).
+# The entry's value is text, so the two rates are written here and
+# ``tests/test_verdicts.py`` holds them to the quote.
+QUARTER_RATE_GTPS = (24.0, 32.0)
+
+
+def off_table_qdr(cfg: LinkConfig) -> bool:
+    """A quarter-rate clock at a data rate the source does not list one for."""
+    return cfg.clocking.scheme == "forwarded_qdr" and float(cfg.data_rate_gtps) not in QUARTER_RATE_GTPS
+
+
 def _warn_off_table_rate(cfg: LinkConfig) -> None:
-    """Warn once per rate and package per process when a target falls back
-    off the table (eye width 0.14.5; raw BER 0.17.1)."""
+    """Warn once per rate, package and clock scheme per process when a target
+    falls back off the table (eye width 0.14.5; raw BER 0.17.1) or the clock
+    scheme is one the source does not list at this rate (0.19.2)."""
     rate, pkg = float(cfg.data_rate_gtps), cfg.package.kind
-    if (rate, pkg) in _OFF_TABLE_WARNED:
+    seen = (rate, pkg, cfg.clocking.scheme)
+    if seen in _OFF_TABLE_WARNED:
         return
     parts = []
+    if off_table_qdr(cfg):
+        parts.append(f"clocking.scheme forwarded_qdr at {rate:g} GT/s: the public UCIe text lists the quarter-rate clock "
+                     f"at {' and '.join(f'{r:g}' for r in QUARTER_RATE_GTPS)} GT/s only (ucie.forwarded_clock, tutorial "
+                     f"slide 57); the model runs it at any rate")
     if off_table_rate(cfg):
         key = survey_tiered("rx_eye_width_ui", pkg, rate).key
         rates = [float(r) for r in survey_tiered("data_rates_gtps").value]
@@ -155,7 +174,7 @@ def _warn_off_table_rate(cfg: LinkConfig) -> None:
                      f"rate x package table states for the low rates only; no public text gives a raw BER between the "
                      f"listed rates (spec_sources#22)")
     if parts:
-        _OFF_TABLE_WARNED.add((rate, pkg))
+        _OFF_TABLE_WARNED.add(seen)
         import warnings
 
         warnings.warn("; ".join(parts), stacklevel=3)
@@ -573,7 +592,8 @@ class StatisticalEngine:
 
     def sampling_phases(self, phase_ui: float) -> list[tuple[float, float]]:
         """``(phase, weight)`` pairs the sampler really lands on: the jitter
-        quadrature's offsets, split again by the DDR duty-cycle error."""
+        quadrature's offsets, split again by the clock phases' offsets (DDR's
+        duty-cycle pair, QDR's four)."""
         offs = self.offsets_ui
         out = []
         for x, w in zip(self.nodes, self.weights):

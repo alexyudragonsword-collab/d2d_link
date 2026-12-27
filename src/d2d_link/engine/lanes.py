@@ -282,6 +282,10 @@ def _run_lanes(cfg: LinkConfig, clock: ForwardedClock, jobs: list[tuple]) -> lis
         return list(pool.map(_run_lane_star, [(cfg, clock, job) for job in jobs]))
 
 def run_link(cfg: LinkConfig, resp: LinkResponse | None = None) -> LinkResult:
+    # resolved here, before any lane runs: an off-table rate warns once per
+    # process, and forked lane workers each start with the parent's record of
+    # what was warned (0.19.1 resolved them last: 3 workers, 4 warnings)
+    targets = resolved_targets(cfg)
     resp = resp if resp is not None else link_response(cfg)
     per_lane = file_per_lane(cfg)
     file_resp = {cfg.channel.lane: resp} if per_lane else {}
@@ -330,7 +334,7 @@ def run_link(cfg: LinkConfig, resp: LinkResponse | None = None) -> LinkResult:
             time.append(run_time(cfg, lane_resp[phys], r.lane, r.phase_ui - r.skew_residual_ui, r.skew_residual_ui,
                                  jit[i], clock, aggr[phys]))
     rows = {k: survey(k, cfg.package.kind) for k in ("reach_mm", "module_width_lanes", "bump_pitch_um")}
-    return LinkResult(cfg, lm, stat, time, skews, resolved_targets(cfg), rows)
+    return LinkResult(cfg, lm, stat, time, skews, targets, rows)
 
 
 __all__ = ["LaneMap", "lane_map", "physical_skews_ps", "residual_skew_ui", "aggressors_of", "coupled_lines", "file_per_lane", "REVERSE_PHASES", "LinkResult",
