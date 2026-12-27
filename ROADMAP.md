@@ -62,12 +62,25 @@
 4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
+5. **第八次体检的余项**(2026-12-26,三路只读审查;A 组 0.19.1、C 组 0.19.2 已修,下面是没做的两组):
+   - **CI 指纹守卫**:
+     (a) force-push 后以旧 head 为基,新旧 head 指纹相同时被改写的提交不受审 —— 未标记的动数提交先红,`--amend` 后 force-push 就绿;反过来退回父提交后变红且无法修。
+     (b) 在功能分支上合并 main 后的 push 运行把 main 的提交都算进区间:main 进了 13 个提交就超过 `--max-walk` 12 而红,12 个以内要逐个重录指纹、可能超时。
+     (c) `numbers-move` 标签只放行 PR 运行,合进 main 后的 push 运行没有标签照样红(`settle(..., ["numbers-move"])` 为 True,标签为 `[]` 时 False);CONTRIBUTING 说「整体放行一个 PR」。
+     (d) 合并提交本身动数(解冲突时)从来不受审:M 已标记、U 未动、合并 X 动了 → 通过。
+     (e) `ci.yml` 选 base 的几条路径(force-push、首次 push)没有临时仓库用例。
+   - **测试与记录**:
+     (a) `test_verdicts.py` 里两个要 dash 的测试在 CI 里永远跳过(test job 没装 dash,gui job 只跑 `test_gui.py`);同文件第 39 行只是重复第 36 行,守不住注释说的「容差不跨目标」。
+     (b) `cairn/engines.md:141` 说每次 push 都复核「并行 = 串行」,如今两边都用 `workers=0`,只剩一个 3 lane 的测试在守。
+     (c) 本文件顶部的编号说明过时(P2 #4 被重用),`tests/test_forwarded_clock.py:134` 引用的 P2 #4 现在指分支保护。
+     (d) `workers = 0` 在 GUI 里是「不并行、就地跑」,在 `sim.workers` 里是「每核一个进程」,同一个 0 意思相反。
+     (e) 杂项:P2 #0 实际只剩「块缝未折算到 BER」一项;`fingerprint.py:71` 判断的 `worst is None` 不可能发生;`run_examples --smoke 99` 一个都没匹配到也退出 0;`test_spec_sources` 漏出一条告警。
 
 ## P3 — 能力扩展
 
 1. 串扰:NEXT 的反向 lane 相位 0.14.9 起默认取 8 个相位里最差的(示例 08:边缘 lane 眼宽随相位只差 ≤ 0.0015 UI;1e-27 时 ≤ 0.0011);回程模块时钟相对本模块的漂移(相位随时间走)没有建模;
    单端 Touchstone 文件里距离 d 的左右两个邻 lane 取较强的一条(引擎按距离索引攻击 lane);带状线只做了一阶(FEXT = 0)。
-2. 四分之一速率前向时钟(`forwarded_qdr`;0.19.0 起按教程 slide 57 的正交两线建,不带偏差时与 DDR 逐位相同):I/Q 偏差(`qdr_quadrature_ui`)与收端相位发生器抖动(`qdr_phase_rj_s`)都没有规范值或实测值,x1 上 q = 0.02 UI 费 0.018 UI、100 fs 费 0.006 UI。随机占空比误差有意不加(与白抖动不可区分,段 3 / 段 7 两次确认)。
+2. 四分之一速率前向时钟(`forwarded_qdr`;0.19.0 起按教程 slide 57 的正交两线建,不带偏差时与 DDR 逐位相同):收端 I/Q 偏差(`qdr_quadrature_ui`)、发端 I/Q 误差(`tx_qdr_quadrature_ui`,0.19.2)、两侧的占空比误差与收端相位发生器抖动(`qdr_phase_rj_s`)都没有规范值或实测值:x1 上收端 q = 0.02 UI 费 0.018 UI、发端 0.02 UI 费 0.031 UI(经树的泄漏 ×1.67)、100 fs 费 0.006 UI;发端的 PI + DCC 校正后剩多少、收端「Phase Gen」是直接用四个沿还是再生成,公开原文都没说。24 / 32 GT/s 以外用 QDR 只告警、不拒绝。**等上游**:spec_sources#83(2026-12-27 提)请它在 `ucie.forwarded_clock` 的 note 里写明 Phase-1 / Phase-2 是两根线各自的相位;它改了之后本库重新 pin,若给出按速率的时钟频率条目,`QUARTER_RATE_GTPS` 改成按键读。随机占空比误差有意不加(与白抖动不可区分,段 3 / 段 7 两次确认)。
 3. 收端(段 7 之后还没有的):训练的 deskew 分辨率(眼监视器的样本数 0.15.7 起有了:`rx.training_dwell_symbols`,居中误差按 Poisson 计数的一阶式;x1 在 1e-6 / 1e7 符号时 σ 0.0006 UI)、前端的非线性与失调、噪声在时域里的符号间相关对簇统计的影响(波形路径已带相关,`error_bursts` 没有按它解读)。
 4. Android:段 8 的浏览器 GUI(`d2d_link.gui`,Dash)在手机上只差一个跑在服务器上的后端;本机 APK 要把 numpy / scipy 打进 Chaquopy,未排期。
    GUI 本身还没有的:多用户共享(缓存与 worker 没按用户隔离)、真实 bump map(平面图是一维物理编号)、深色主题(有意不做)。

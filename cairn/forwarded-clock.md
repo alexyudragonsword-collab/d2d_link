@@ -44,8 +44,10 @@ t_rx[k]   = (h_tree ⊛ t_pll)[k − τ] + n_t[k]                   树:延时 �
   **0.18.0 起(pll_simulator v0.9.7 重导,issue #4)**:校准后的 Wu 环路小数杂散低 53–65 dB(62.4 kHz −65.59 → −118.24 dBc),四条在采样器处残余 0.00001–0.0014 fs,`spur_s` 0.0015 fs —— 杂散这一项在 bundled 配置里实际为零。
 - 块边界(段 3):`ForwardedClock.block_step_ratio` = 残余在块边界处一步的 RMS / 块内一步的 RMS;x16 模块 2.05 —— 分块合成在边界留有
   可测的缝(时域结果的 `extras["block_step_ratio"]`),2^18 UI 一块时每 26 万符号一次,对误码计数的影响未量化到 BER 层面,记入开放问题。
-- 发端占空比误差 `tx_dcd_ui`(段 3):DDR 下数据与前向时钟都用两个边沿,发端 PLL 的占空比误差对两者共模,直接用前向时钟边沿采样时抵消;
-  本地 PLL 重生成 50% 时钟后它全部显现 —— `ClockingConfig.sampling_dcd_ui = dcd_ui + (tx_dcd_ui if has_local_pll else 0)`。
+- 发端占空比误差 `tx_dcd_ui`(段 3):数据与前向时钟共用发端 PLL,它的占空比误差对两者共模,和其他发端时序一样经共模泄漏 E(1 − ρG) 到采样器,
+  在它自己的音调上取值:DDR 是 fs/2(边沿序列 (−1)^k d/2),QDR 是 fs/4(见下节)。理想树(无延迟)下泄漏为零,约 1 UI 的树延迟让时钟在 fs/2 反相,泄漏 ≈ 1.67(x1);
+  本地 PLL 重生成 50% 时钟后全部显现。`ForwardedClock.sampling_dcd_ui`(DDR)、`tx_pattern_at_sampler_ui`(任意周期图样)。
+  更正:本条此前写「直接用前向时钟边沿采样时抵消」「`dcd_ui + (tx_dcd_ui if has_local_pll else 0)`」,那是 0.12 的口径,第三次体检已改成按泄漏算,这里没跟着改(第八次体检)。
 - 量化 Q:均匀 ±step/2,方差 step²/12,与线性预算功率相加(合成验证 5% 内);统计引擎在相位轴上把高斯核与宽 step 的矩形卷积。
 
 - `c` 是 PLL 的定时抖动(pllsim 剖面:S_φ/(2πf0)²,f0 用剖面自己的载波;或白噪 `pll_rj_s`),`c'` 是同谱的独立实现,
@@ -85,8 +87,17 @@ t_rx[k]   = (h_tree ⊛ t_pll)[k − τ] + n_t[k]                   树:延时 �
   所以 QDR 的四个采样相位就是两根线的上升、下降沿轮流(Phase-1 升、Phase-2 升、Phase-1 降、Phase-2 降),每个 UI 一个沿。
   收端框图里还有「Phase Gen」与「2/4 Phases」,原文没说它是直接用这四个沿还是再生成;本库按直接用建,它自己的抖动是 `qdr_phase_rj_s`。
 - **模型(0.19.0)**:时钟相位每 UI 看到一次,与 DDR 同一个 `g_clock`、同一套合成;QDR 只多两项,都是 source: model:
-  `qdr_quadrature_ui`(Phase-2 偏离 Phase-1 的 90°:发端正交误差、两线失配或收端)与 `qdr_phase_rj_s`(收端相位发生器的白抖动,经跟踪器)。
+  `qdr_quadrature_ui`(Phase-2 偏离 Phase-1 的 90°:两线失配或收端;发端的那份 0.19.2 起是 `tx_qdr_quadrature_ui`,见下)与 `qdr_phase_rj_s`(收端相位发生器的白抖动,经跟踪器)。
   `sampling_offsets_ui` 给四相 (−dcd − q, −dcd + q, dcd − q, dcd + q)/2,两个引擎按 k mod 4 用。不带这两项时预算、杂散、合成与 DDR 逐位相同(`tests/test_engines_m2.py`)。
+- **发端一侧的误差(0.19.2)**:共模,经 `tx_pattern_at_sampler_ui` 逐音调过泄漏 E(1 − ρG),再与收端图样按最宽的符号配对相加(Tx 与 Rx 独立,取更差的配对,与 DDR 的幅值相加同理)。
+  - 发端占空比误差在四个沿上是 (−, −, +, +)·d/2:两根线的下降沿一起移,是 **fs/4** 的音调,泄漏在那里是复数,四相不等。
+    x1 + QDR、`tx_dcd_ui` 0.04:四相 −0.0434 / −0.0081 / +0.0434 / +0.0081 UI,眼宽 0.7011 UI;同一个误差在 DDR 上是 ∓0.0333、0.7191 UI。
+  - 发端 I/Q 误差 `tx_qdr_quadrature_ui` 是 (−, +, −, +)·q/2,**fs/2** 的音调,与 DDR 的发端占空比误差走同一个泄漏:x1 上 0.02 / 0.06 UI 落成 ∓0.0167 / ∓0.0500(×1.67),眼宽 0.7524 / 0.6858 UI。
+    `qdr_quadrature_ui` 从此只指收端一侧(两线失配、收端自身),1:1 落在采样器上。
+  - 闭式与「把图样送过模型自己的时钟路径(FFT 块)和跟踪器(IIR)取稳态」逐项相等(1e-6 UI 内,`tests/test_clock_fidelity.py`)。
+  - **被推翻的判断(更正,0.19.2)**:0.15.0–0.19.1 把 QDR 下的发端占空比误差按 DDR 的 fs/2 泄漏取值、四相均分 ∓leak·d/2,x1 上 0.04 UI 读成 0.7191 UI,乐观 0.018 UI;0.08 UI 时 0.6524 对 0.6142,乐观 0.038 UI。
+    同期 `qdr_quadrature_ui` 的说明把发端正交误差也算在里面,而发端的那份不是 1:1(x1 上 ×1.67)。bundled 配置都不设这些量,判定不受影响。
+    contains: pitfall
 - 数字(0.19.0,1e-15):x1 与 x16 模块 QDR = DDR(365.5 fs / 0.7835 UI;331.6 fs / 0.7639 UI)。q = 0.02 / 0.06 UI 费 0.018 / 0.058 UI(像 PI 箱一样按宽度收费);
   相位发生器白抖动 100 / 200 fs → 残余 378.9 / 416.6 fs、眼宽 0.7773 / 0.7598 UI。
 - **被推翻的判断(更正,0.19.0)**:0.15.0–0.18.8 把 QDR 当成**一根**时钟,边沿 2 UI 一个、4 相发生器在边沿间线性内插:
@@ -114,7 +125,7 @@ t_rx[k]   = (h_tree ⊛ t_pll)[k − τ] + n_t[k]                   树:延时 �
 
 ## 开放问题
 
-- 占空比误差:收端 `dcd_ui` 与发端共模 `tx_dcd_ui` 都是确定性偶/奇偏移;随机部分(`dcd_sigma_ui`)段 7 决定不加(与白抖动不可区分,见 `receiver.md`)。
+- 占空比误差:收端 `dcd_ui` 与发端共模 `tx_dcd_ui` 都是确定性偏移(DDR 偶/奇两相,QDR 四相);教程 slide 57 的框图里发端有「PI + DCC」、要点里有「Independent even/odd phase control」,校正后剩多少原文没给,这几个量都是 source: model;随机部分(`dcd_sigma_ui`)段 7 决定不加(与白抖动不可区分,见 `receiver.md`)。
 - 分块合成的缝(`block_step_ratio` ≈ 2)没有折算到 BER:重叠相加或更长的块是候选修法(段 4 顺带评估)。
 - 树带宽对**数据边沿**的等效滤波:树只滤时钟相位;数据路径的带宽由收端前端 `rx.bw_hz` 建(段 7,`receiver.md`)。
 - 本地 PLL 的环路是线性 II 型二阶;锁定范围、周跳、分频比对相噪的折算都没有建(秒数按剖面载波算)。

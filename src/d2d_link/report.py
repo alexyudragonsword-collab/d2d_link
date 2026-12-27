@@ -80,6 +80,10 @@ def report(cfg, res, clock) -> dict:
                  "verdict": "PASS" if res.passes else "FAIL"},
         "jitter_budget": [{"term": name, "fs": 1e15 * v, "ui": v / ui} for name, v in rows]
                          + [{"term": "total (power sum)", "fs": 1e15 * total, "ui": total / ui}],
+        # the deterministic part, not in the RMS above: the clock phases' offsets
+        # (duty-cycle errors, QDR I/Q skew) and the box they span (0.19.2: a 0.06 UI
+        # skew cost 0.058 UI of eye width and the report did not show it)
+        "sampling_offsets": (lambda o: {"offsets_ui": list(o), "box_ui": max(o) - min(o)})(clock.sampling_offsets_ui()),
         "targets": {k: {"value": v, "source": src, "key": keys[k],
                         **({"off_table": off[k]} if k in ("eye_width_ui", "ber") else {})} for k, (v, src) in t.items()},
         "mask_criterion": MASK_CRITERION,
@@ -117,6 +121,10 @@ def to_markdown(rep: dict) -> str:
              "| term | fs | UI |", "|---|---:|---:|"]
     for row in rep["jitter_budget"]:
         lines.append(f"| {row['term']} | {row['fs']:.1f} | {row['ui']:.4f} |")
+    so = rep.get("sampling_offsets")
+    if so and so["box_ui"] > 0.0:
+        lines += ["", "Deterministic sampling-phase offsets (duty-cycle errors, QDR I/Q skew; not in the RMS above): "
+                  + ", ".join(f"{o:+.4f}" for o in so["offsets_ui"]) + f" UI, a box {so['box_ui']:.4f} UI wide."]
     lines += ["", "## Targets", "", "| quantity | value | source | table key |", "|---|---:|---|---|"]
     for k, v in rep["targets"].items():
         note = " (not one of UCIe's data rates: fallback, unstated for this rate)" if v.get("off_table") else ""
@@ -221,6 +229,12 @@ def sensitivity_knobs(cfg) -> list[dict]:
         if abs(moved) < 0.1e-15:
             continue
         knobs.append(dict(label=name, path=f"clocking.{name}", nominal=v, source="config", rel=0.2))
+    for name in ("dcd_ui", "tx_dcd_ui", "qdr_quadrature_ui", "tx_qdr_quadrature_ui"):
+        # the deterministic offsets: they move no RMS, so the filter above does
+        # not apply; a non-zero one is the config's claim (0.19.2)
+        v = getattr(ck, name, 0.0)
+        if v:
+            knobs.append(dict(label=name, path=f"clocking.{name}", nominal=v, source="config", rel=0.2))
     if ck.pll_profile is not None:
         knobs.append(dict(label="pll_shift_db", path="clocking.pll_shift_db", nominal=ck.pll_shift_db,
                           source="config" if ck.pll_shift_db != 0.0 else "model", step=3.0))
@@ -379,7 +393,7 @@ def switched_off(cfg, off):
     if "jitter" in off:
         ck = R(ck, pll_profile=None, pll_rj_s=0.0, local_pll_profile=None, local_pll_rj_s=0.0, data_path_rj_s=0.0,
                clock_path_rj_s=0.0, tree_rj_s=0.0, data_path_wander_s=0.0, clock_path_wander_s=0.0, dcd_ui=0.0,
-               tx_dcd_ui=0.0, qdr_quadrature_ui=0.0, qdr_phase_rj_s=0.0)
+               tx_dcd_ui=0.0, qdr_quadrature_ui=0.0, tx_qdr_quadrature_ui=0.0, qdr_phase_rj_s=0.0)
     if "PI step" in off:
         ck = R(ck, pi_step_ui=0.0)
         ln = R(ln, deskew_with_tracker="ideal")

@@ -357,8 +357,10 @@ class ForwardedClock:
         return self.cfg.pi_step_ui * self.ui / math.sqrt(12.0) if self.alpha > 0.0 else 0.0
 
     def sampling_dcd_ui(self) -> float:
-        """The odd/even sampling offset the sampler sees [UI]: the receiver's
-        own duty-cycle error plus what reaches it of the Tx PLL's. A Tx DCD is
+        """DDR's odd/even sampling offset the sampler sees [UI]: the receiver's
+        own duty-cycle error plus what reaches it of the Tx PLL's (QDR's four
+        phases are ``sampling_offsets_ui``'s: there a duty-cycle error is a
+        tone at fs/4, not fs/2). A Tx DCD is
         the edge sequence (-1)^k d/2 -- a tone at exactly fs/2 -- and reaches
         the sampler like any other Tx timing: wholly once a local PLL has
         regenerated the clock (the forwarded edges no longer carry it), else
@@ -377,24 +379,67 @@ class ForwardedClock:
             leak = float(abs((self.e_track(f) * (1.0 - self.rho * self.g_clock(f)))[0].real))
         return ck.dcd_ui + leak * ck.tx_dcd_ui
 
+    def tx_pattern_at_sampler_ui(self, pattern) -> np.ndarray:
+        """A periodic Tx timing pattern [UI], one entry per UI, as the sampler
+        sees it. The data and the forwarded clock both carry it, so each of
+        its tones reaches the sampler like any other Tx timing: wholly once a
+        local PLL has regenerated the clock, else through the common-mode
+        leak E (1 - rho G) at the tone's frequency (m fs / N for a pattern of
+        N; at fs/2 the real part, a tone at the sampling Nyquist has no other
+        phase). The mean of a pattern is a static offset the sampling phase
+        absorbs."""
+        p = np.asarray(pattern, dtype=np.float64)
+        if self.cfg.clocking.has_local_pll:
+            return p - p.mean()
+        n = p.size
+        spec = np.fft.fft(p) / n
+        k = np.arange(n)
+        out = np.zeros(n)
+        for m in range(1, n):
+            f = np.array([min(m, n - m) * self.fs / n])
+            h = complex((self.e_track(f) * (1.0 - self.rho * self.g_clock(f)))[0])
+            if 2 * m == n:
+                h = complex(h.real)
+            elif 2 * m > n:
+                h = h.conjugate()
+            out += (spec[m] * h * np.exp(2j * np.pi * m * k / n)).real
+        return out
+
     def sampling_offsets_ui(self) -> tuple[float, ...]:
         """The sampler's phase offsets [UI], one per clock phase in turn
         (symbol k uses entry k mod len): DDR the odd / even pair -+dcd/2;
         QDR the four edges of the quadrature pair in turn -- Phase-1 rising,
         Phase-2 rising, Phase-1 falling, Phase-2 falling (0 / 90 / 180 / 270
-        degrees of the clock, the wires at 45 / 135 degrees to the data) --
-        the duty-cycle error splitting rising from falling and
-        ``qdr_quadrature_ui`` q the Phase-1 edges from the Phase-2 ones:
-        (-dcd - q, -dcd + q, dcd - q, dcd + q) / 2. A single (0,) when there
-        is no offset at all."""
-        dcd = self.sampling_dcd_ui()
+        degrees of the clock, the wires at 45 / 135 degrees to the data).
+
+        The receiver's own errors land as they are: the duty-cycle error
+        splits rising from falling, ``qdr_quadrature_ui`` q the Phase-1 edges
+        from the Phase-2 ones, (-dcd - q, -dcd + q, dcd - q, dcd + q) / 2.
+        The transmitter's are common to data and clock and come through
+        ``tx_pattern_at_sampler_ui``: its duty-cycle error is (-, -, +, +) d/2
+        on the four edges, a tone at fs/4 (not DDR's fs/2: 0.15.0 to 0.19.1
+        read the leak at fs/2 and spread it evenly, 0.018 UI of eye width
+        optimistic on x1 at 0.04 UI), so the four phases come out unequal;
+        its quadrature error ``tx_qdr_quadrature_ui`` is (-, +, -, +) q/2, a
+        tone at fs/2. Tx and Rx errors are independent: of the sign pairings
+        the one with the widest spread is taken (the worse pairing, as DDR's
+        magnitudes add). A single (0,) when there is no offset at all."""
         ck = self.cfg.clocking
-        if ck.scheme == "forwarded_qdr" and (ck.qdr_quadrature_ui > 0.0 or dcd > 0.0):
-            # the four phases even with q = 0: the symbol order is the clock's
-            # (rising, rising + 90, falling, falling + 90), not DDR's alternation
-            q = ck.qdr_quadrature_ui
-            return (0.5 * (-dcd - q), 0.5 * (-dcd + q), 0.5 * (dcd - q), 0.5 * (dcd + q))
-        return (-0.5 * dcd, 0.5 * dcd) if dcd > 0.0 else (0.0,)
+        if ck.scheme != "forwarded_qdr":
+            dcd = self.sampling_dcd_ui()
+            return (-0.5 * dcd, 0.5 * dcd) if dcd > 0.0 else (0.0,)
+        dcd, q = ck.dcd_ui, ck.qdr_quadrature_ui
+        if ck.tx_dcd_ui == 0.0 and ck.tx_qdr_quadrature_ui == 0.0:
+            if q > 0.0 or dcd > 0.0:
+                # the four phases even with q = 0: the symbol order is the clock's
+                # (rising, rising + 90, falling, falling + 90), not DDR's alternation
+                return (0.5 * (-dcd - q), 0.5 * (-dcd + q), 0.5 * (dcd - q), 0.5 * (dcd + q))
+            return (0.0,)
+        rx = 0.5 * np.array([-dcd - q, -dcd + q, dcd - q, dcd + q])
+        t_dcd = self.tx_pattern_at_sampler_ui(0.5 * ck.tx_dcd_ui * np.array([-1.0, -1.0, 1.0, 1.0]))
+        t_q = self.tx_pattern_at_sampler_ui(0.5 * ck.tx_qdr_quadrature_ui * np.array([-1.0, 1.0, -1.0, 1.0]))
+        best = max((rx + s1 * t_dcd + s2 * t_q for s1 in (1.0, -1.0) for s2 in (1.0, -1.0)), key=np.ptp)
+        return tuple(float(x) for x in best) if np.ptp(best) > 0.0 else (0.0,)
 
     def pll_rms_s(self, n: int | None = None) -> float:
         """The Tx PLL's own jitter over the same band (what an independent clock

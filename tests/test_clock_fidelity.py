@@ -212,3 +212,59 @@ def test_tree_delay_wrap_is_a_number():
     fc = ForwardedClock(LinkConfig(clocking=ClockingConfig(pll_profile=PROFILE, tree_delay_ps=30.0)))
     assert fc.tree_wrap_fraction == pytest.approx(30e-12 / (fc.cfg.sim.jitter_block * fc.ui))
     assert fc.tree_wrap_fraction < 1e-5 and ForwardedClock(LinkConfig()).tree_wrap_fraction == 0.0
+
+
+def test_qdr_tx_duty_cycle_error_is_a_tone_at_a_quarter_of_the_rate():
+    """Eighth health check: on a quarter-rate clock a Tx duty-cycle error
+    shifts both wires' falling edges, (-, -, +, +) d/2 on the four sampling
+    edges -- a tone at fs/4, where the leak E (1 - rho G) is complex. 0.15.0
+    to 0.19.1 read it at fs/2 like DDR's and spread +-leak d/2 over all four
+    phases: x1 with 0.04 UI read 0.7191 UI of eye width against 0.7011. The
+    closed form must equal the pattern run through the model's own clock path
+    and tracker."""
+    from scipy.signal import lfilter
+
+    d = 0.04
+    ck = ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, tx_dcd_ui=d, tree_delay_ps=30.0, tree_bw_hz=20e9,
+                        track_bw_hz=5e6, correlation=0.9)
+    fc = ForwardedClock(LinkConfig(clocking=ck))
+    offs = np.array(fc.sampling_offsets_ui())
+    p = np.tile(0.5 * d * np.array([-1.0, -1.0, 1.0, 1.0]), 1 << 12)
+    delta = p - fc._through_clock_path(fc.rho * p, None)
+    b, a = fc._tracker_coefficients()
+    delta = delta - lfilter(b, a, delta)
+    assert offs == pytest.approx(delta[-4:], abs=1e-6)
+    assert abs(abs(offs[0]) - abs(offs[1])) > 0.01                # unequal: not DDR's +-leak d/2 on every phase
+    assert offs[2] == pytest.approx(-offs[0]) and offs[3] == pytest.approx(-offs[1])
+    # an ideal tree carries it exactly (nothing left); a local PLL regenerates the clock (all of it)
+    ideal = ForwardedClock(LinkConfig(clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, tx_dcd_ui=d)))
+    assert ideal.sampling_offsets_ui() == (0.0,)
+    pll = ForwardedClock(LinkConfig(clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, tx_dcd_ui=d,
+                                                            local_pll_profile=LOCAL, local_pll_fn_hz=1e6)))
+    assert pll.sampling_offsets_ui() == pytest.approx((-0.02, -0.02, 0.02, 0.02))
+    # DDR is as it was: one leak at fs/2, the same on both phases
+    ddr = ForwardedClock(LinkConfig(clocking=dataclasses.replace(ck, scheme="forwarded_ddr")))
+    lo, hi = ddr.sampling_offsets_ui()
+    assert lo == -hi and hi == pytest.approx(0.5 * ddr.sampling_dcd_ui())
+
+
+def test_qdr_tx_quadrature_error_reaches_the_sampler_through_the_leak():
+    """A Tx I/Q error is common to the 4-way interleaved data and the clock:
+    (-, +, -, +) q/2, a tone at fs/2, through the same leak as DDR's Tx
+    duty-cycle error (~1.7 behind a ~1 UI tree, nothing with an ideal one).
+    ``qdr_quadrature_ui`` is the receiver-side skew and lands 1:1. The two are
+    independent: the pairing with the wider spread is taken."""
+    base = ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, tree_delay_ps=30.0, tree_bw_hz=20e9)
+    leak = 2.0 * ForwardedClock(LinkConfig(clocking=dataclasses.replace(base, scheme="forwarded_ddr", tx_dcd_ui=0.5))).sampling_dcd_ui()
+    assert 1.5 < leak < 1.8
+    tx = np.array(ForwardedClock(LinkConfig(clocking=dataclasses.replace(base, tx_qdr_quadrature_ui=0.06))).sampling_offsets_ui())
+    assert np.abs(tx) == pytest.approx(0.03 * leak) and tx[0] == -tx[1] == tx[2] == -tx[3]
+    rx = ForwardedClock(LinkConfig(clocking=dataclasses.replace(base, qdr_quadrature_ui=0.06))).sampling_offsets_ui()
+    assert rx == pytest.approx((-0.03, 0.03, -0.03, 0.03))
+    both = np.array(ForwardedClock(LinkConfig(clocking=dataclasses.replace(base, qdr_quadrature_ui=0.06,
+                                                                           tx_qdr_quadrature_ui=0.06))).sampling_offsets_ui())
+    assert np.ptp(both) == pytest.approx(0.06 * (1.0 + leak))
+    ideal = ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, tx_qdr_quadrature_ui=0.06)
+    assert ForwardedClock(LinkConfig(clocking=ideal)).sampling_offsets_ui() == (0.0,)
+    with pytest.raises(ValueError, match="forwarded_qdr"):
+        ClockingConfig(tx_qdr_quadrature_ui=0.01)

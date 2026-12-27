@@ -19,6 +19,13 @@ exactly as with DDR. What QDR adds is ``source: model``:
   target BER (1e-15 at 32 GT/s since 0.17.0) it costs about its width.
 - **the receiver phase generator's own jitter** (``clocking.qdr_phase_rj_s``,
   0.15.8): white per sampling edge, filtered by the tracker like the tree's.
+- **the transmitter's errors are common to data and clock** and reach the
+  sampler through the common-mode leak E (1 - rho G) at their own tone
+  (0.19.2). A Tx duty-cycle error is (-, -, +, +) d/2 on the four edges, a
+  tone at fs/4 where DDR's is at fs/2: the four phases come out unequal. A
+  Tx I/Q error (``clocking.tx_qdr_quadrature_ui``) is (-, +, -, +) q/2, a
+  tone at fs/2: behind x1's 30 ps tree it lands 1.67 times as large as the
+  same skew at the receiver.
 
 0.15.0 to 0.18.8 read QDR as one clock with an edge every 2 UI and the
 phase interpolated between: cos^2(pi f / fs) of the clock's phase plus an
@@ -75,3 +82,16 @@ for rj in (0.0, 100e-15, 200e-15):
     r = run_link(c)
     print(f"{1e15 * rj:8.0f} {1e15 * ForwardedClock(c).budget().total_s:13.1f} {r.worst.eye_width_ui:9.4f} {'PASS' if r.passes else 'FAIL':>5s}")
 print("  white per edge like the receive tree's jitter: it adds in power to the residual")
+
+print("\nthe transmitter's errors, common to data and clock (x1; 0.19.2):")
+print(f"{'error':<22s} {'scheme':<14s} {'offsets [UI]':>36s} {'eye [UI]':>9s} {'link':>5s}")
+for label, scheme, kw in (("Tx duty cycle 0.04 UI", "forwarded_ddr", dict(tx_dcd_ui=0.04)),
+                          ("Tx duty cycle 0.04 UI", "forwarded_qdr", dict(tx_dcd_ui=0.04)),
+                          ("Tx I/Q error 0.02 UI", "forwarded_qdr", dict(tx_qdr_quadrature_ui=0.02)),
+                          ("Tx I/Q error 0.06 UI", "forwarded_qdr", dict(tx_qdr_quadrature_ui=0.06))):
+    c = R(x1, clocking=R(x1.clocking, scheme=scheme, **kw))
+    r = run_link(c)
+    offs = ", ".join(f"{o:+.4f}" for o in ForwardedClock(c).sampling_offsets_ui())
+    print(f"{label:<22s} {scheme:<14s} {offs:>36s} {r.worst.eye_width_ui:9.4f} {'PASS' if r.passes else 'FAIL':>5s}")
+print("  through the leak E (1 - rho G) at the error's tone: fs/2 for DDR's duty cycle and for the I/Q error, fs/4 for"
+      " QDR's duty cycle (unequal phases); an ideal tree would carry all of them and leave nothing")

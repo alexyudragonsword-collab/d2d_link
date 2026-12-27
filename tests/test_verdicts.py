@@ -123,3 +123,64 @@ def test_gui_source_of_reads_the_entry_tag(monkeypatch):
 
     monkeypatch.setattr(state, "survey_tiered", lambda *a, **k: Survey())
     assert state.source_of(cfg, "target.eye_width_ui") == "survey"
+
+
+def test_a_zero_eye_target_is_refused():
+    """Eighth health check: ``target.eye_height_mv: 0`` passed the config
+    and ``StatResult.margin`` then divided by it (run_link returned, and
+    ``.worst``, the report and the GUI raised ZeroDivisionError)."""
+    from d2d_link.config import TargetConfig
+
+    for name in ("eye_height_mv", "eye_width_ui"):
+        with pytest.raises(ValueError, match=f"target.{name} must be > 0"):
+            TargetConfig(**{name: 0.0})
+    assert TargetConfig(eye_height_mv=40.0, eye_width_ui=0.65).eye_width_ui == 0.65
+
+
+def test_off_table_rate_warns_once_with_lane_workers():
+    """Eighth health check: the lane workers resolved the targets before the
+    parent did, so each forked worker warned on its own -- 28 GT/s on 3
+    lanes with 3 workers printed the off-table warning 4 times. The parent
+    resolves them first now."""
+    import subprocess
+    import sys
+
+    code = ("import dataclasses\n"
+            "from d2d_link.config import ClockingConfig, LaneConfig, LinkConfig, SimConfig, with_data_rate\n"
+            "from d2d_link.engine import run_link\n"
+            "cfg = with_data_rate(LinkConfig(lanes=LaneConfig(count=3, skew_ps=(0.0, 6.0, 3.0), deskew_step_ps=20.0),\n"
+            "                                sim=SimConfig(stat_phase_points=16, workers=3)), 28)\n"
+            "r = run_link(cfg)\n"
+            "print(len({s.skew_residual_ui for s in r.stat}))\n")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600)
+    assert out.returncode == 0, out.stderr
+    assert int(out.stdout) > 1                                   # distinct lanes: the workers really ran
+    assert out.stderr.count("UserWarning") == 1, out.stderr
+
+
+def test_quarter_rate_clock_warns_at_rates_the_source_does_not_list():
+    """Eighth health check: ``forwarded_qdr`` was accepted silently at any
+    rate, while the tutorial's clock-frequency table gives a second, quarter
+    rate frequency at 24 and 32 GT/s only. The two rates are held to the
+    table's own quote."""
+    import warnings
+
+    from d2d_link import spec
+    from d2d_link.config import ClockingConfig, LinkConfig, with_data_rate
+    from d2d_link.engine import statistical as st
+
+    quote = spec.all_entries()["forwarded_clock"].quote
+    assert "32 | 16, 8; 24 | 12, 6; 16 | 8; 12 | 6; 8 | 4; 4 | 2" in quote     # two frequencies at 24 / 32 only
+    assert st.QUARTER_RATE_GTPS == (24.0, 32.0)
+    qdr = R(LinkConfig(), clocking=ClockingConfig(scheme="forwarded_qdr"))
+    for rate, off in ((32, False), (24, False), (16, True), (8, True)):
+        cfg = with_data_rate(qdr, rate)
+        assert st.off_table_qdr(cfg) is off
+        st._OFF_TABLE_WARNED.clear()
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            st.resolved_targets(cfg)
+            st.resolved_targets(cfg)                                   # once per process
+        assert sum("forwarded_qdr" in str(x.message) for x in w) == (1 if off else 0), rate
+    assert not st.off_table_qdr(with_data_rate(LinkConfig(), 16))     # DDR is listed at every rate
+    st._OFF_TABLE_WARNED.clear()

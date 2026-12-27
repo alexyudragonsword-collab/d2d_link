@@ -310,14 +310,20 @@ class ClockingConfig:
                                           # 0 with a tracker -> lanes.deskew_step_ps (phase 15; LinkConfig.pi_step_ui)
     profile_above: Literal["floor", "zero"] = "floor"   # PLL profile above its last point: the last level held
                                                          # flat to fs/2 ("floor", phase 15) or zero ("zero", 0.12)
-    dcd_ui: float = 0.0                   # receiver-side DDR duty-cycle error: odd/even sampling offset [UI]
+    dcd_ui: float = 0.0                   # receiver-side duty-cycle error [UI]: rising against falling edges -- DDR's
+                                          # odd / even sampling offset, QDR's phases (0, 1) against (2, 3)
     qdr_phase_rj_s: float = 0.0           # forwarded_qdr: the receiver phase generator's own white jitter per sampling
                                           # edge [s RMS] (0.15.8; source: model)
-    qdr_quadrature_ui: float = 0.0        # forwarded_qdr: I/Q skew, the Phase-2 wire's edges off their 90 degrees from
-                                          # Phase-1's (Tx quadrature error, wire mismatch, Rx) [UI] (source: model)
-    tx_dcd_ui: float = 0.0                # Tx PLL duty-cycle error, common to data and forwarded clock [UI]:
-                                          # cancels at a receiver that samples on the forwarded clock's own
-                                          # edges, shows in full once a local PLL regenerates a 50 % clock
+    qdr_quadrature_ui: float = 0.0        # forwarded_qdr: I/Q skew at the receiver, the Phase-2 wire's edges off their
+                                          # 90 degrees from Phase-1's -- the two wires' mismatch and the receiver's own
+                                          # error, which the data does not share [UI] (source: model)
+    tx_qdr_quadrature_ui: float = 0.0     # forwarded_qdr: the transmitter's I/Q error, common to the 4-way interleaved
+                                          # data and the forwarded clock [UI]: a tone at fs/2 that reaches the sampler
+                                          # like tx_dcd_ui (0.19.2; source: model)
+    tx_dcd_ui: float = 0.0                # Tx PLL duty-cycle error, common to data and forwarded clock [UI]: reaches
+                                          # the sampler through the common-mode leak E (1 - rho G) at its tone (fs/2 for
+                                          # DDR, fs/4 for QDR) -- nothing with an ideal tree, ~1.7x behind a ~1 UI tree
+                                          # -- and in full once a local PLL regenerates a 50 % clock
     # receiver local PLL, locked to the forwarded clock (never free-running):
     # output phase = H_loop * forwarded + (1 - H_loop) * own noise
     local_pll_profile: Optional[str] = None   # its phase-noise profile; None and local_pll_rj_s = 0 -> no local PLL
@@ -347,6 +353,10 @@ class ClockingConfig:
         _require(self.qdr_quadrature_ui < 0.5, f"clocking.qdr_quadrature_ui must be < 0.5 UI, got {self.qdr_quadrature_ui}")
         _require(self.qdr_quadrature_ui == 0.0 or self.scheme == "forwarded_qdr",
                  "clocking.qdr_quadrature_ui needs clocking.scheme: forwarded_qdr")
+        _finite_nonneg(self.tx_qdr_quadrature_ui, "clocking.tx_qdr_quadrature_ui")
+        _require(self.tx_qdr_quadrature_ui < 0.5, f"clocking.tx_qdr_quadrature_ui must be < 0.5 UI, got {self.tx_qdr_quadrature_ui}")
+        _require(self.tx_qdr_quadrature_ui == 0.0 or self.scheme == "forwarded_qdr",
+                 "clocking.tx_qdr_quadrature_ui needs clocking.scheme: forwarded_qdr")
         _finite_nonneg(self.qdr_phase_rj_s, "clocking.qdr_phase_rj_s")
         _require(self.qdr_phase_rj_s == 0.0 or self.scheme == "forwarded_qdr",
                  "clocking.qdr_phase_rj_s needs clocking.scheme: forwarded_qdr")
@@ -545,6 +555,9 @@ class TargetConfig:
             v = getattr(self, name)
             if v is not None:
                 _finite_nonneg(v, f"target.{name}")
+                # the margin is relative to the target: 0 passed here until 0.19.1
+                # and then divided by zero in StatResult.margin (eighth health check)
+                _require(v > 0.0, f"target.{name} must be > 0 (omit it to take the spec table's), got {v!r}")
 
 
 # ---------------------------------------------------------------------------
