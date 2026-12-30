@@ -62,13 +62,7 @@
 4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
-5. **第八次体检的余项**(2026-12-26,三路只读审查;A 组 0.19.1、C 组 0.19.2 已修,下面是没做的两组):
-   - **CI 指纹守卫**:
-     (a) force-push 后以旧 head 为基,新旧 head 指纹相同时被改写的提交不受审 —— 未标记的动数提交先红,`--amend` 后 force-push 就绿;反过来退回父提交后变红且无法修。
-     (b) 在功能分支上合并 main 后的 push 运行把 main 的提交都算进区间:main 进了 13 个提交就超过 `--max-walk` 12 而红,12 个以内要逐个重录指纹、可能超时。
-     (c) `numbers-move` 标签只放行 PR 运行,合进 main 后的 push 运行没有标签照样红(`settle(..., ["numbers-move"])` 为 True,标签为 `[]` 时 False);CONTRIBUTING 说「整体放行一个 PR」。
-     (d) 合并提交本身动数(解冲突时)从来不受审:M 已标记、U 未动、合并 X 动了 → 通过。
-     (e) `ci.yml` 选 base 的几条路径(force-push、首次 push)没有临时仓库用例。
+5. **第八次体检的余项**(2026-12-26,三路只读审查;A 组 0.19.1、C 组 0.19.2、B 组(CI 指纹守卫)0.19.3 已修,剩 D 组):
    - **测试与记录**:
      (a) `test_verdicts.py` 里两个要 dash 的测试在 CI 里永远跳过(test job 没装 dash,gui job 只跑 `test_gui.py`);同文件第 39 行只是重复第 36 行,守不住注释说的「容差不跨目标」。
      (b) `cairn/engines.md:141` 说每次 push 都复核「并行 = 串行」,如今两边都用 `workers=0`,只剩一个 3 lane 的测试在守。

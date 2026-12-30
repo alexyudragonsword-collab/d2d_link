@@ -70,8 +70,13 @@ authoring_mode: ai_generated
   引擎两次运行逐位相同。重构 PR 必须附 compare 输出。0.18.2 起指纹也记判定:每 lane 的 passes、margin、target_ber、各目标的
   (值, 出处),每条链路的 passes、最差 lane、裕度与各目标的表 key —— 此前改一个目标或判定规则,判定翻了指纹仍逐位相同(第七次体检)。
 - CI 里怎么守(`.github/workflows/ci.yml` 的 fingerprint job + `tools/fingerprint_walk.py`):同一台 runner 上记 base 与 head 两份指纹比较。
-  base:PR 用它的 base;push 用上一个 head(force-push 时按 SHA 取回旧 head);新分支首推用与 main 的 merge base。
-  动了数时逐提交裁定:范围是 base..head 里**每个非合并提交**(合并进来的 PR 提交也逐个算,合并提交本身不判),
-  每个提交与**它自己的父提交**比;不带标记却动了数的提交被点名、job 红;混合范围超过 `--max-walk`(12)也红。
-  标记只认提交**标题**里的 `(numbers-move` 后接 `)`、`:`、`,`;PR 也可以加标签 `numbers-move`(0.18.2 起 `labeled` 会重跑)。
+  base 由 `tools/fingerprint_base.py` 选,必须是 head 的祖先:PR 用它的 base;push 用上一个 head;force-push 后,main 上取新旧 head 的 merge base,
+  其他分支从与 main 的 merge base 重新判整条分支;新分支首推用与 main 的 merge base。main 以外的分支不为已经在 `origin/main` 上的提交负责(`--exclude`)。
+  动了数时逐提交裁定(0.19.3):范围是 base..head 的**每个提交,合并提交也算**;带标记的不判、也不录指纹;
+  不带标记的普通提交与**它自己的父提交**比;不带标记的合并提交(PR 上 GitHub 的合成合并也是)与**两个父提交指纹的三方合并**比 ——
+  两边都没动的值必须不变,只有一边动的值必须取那一边的;合并自己带来的值、丢掉一边的改动、两边对同一个值改得不一样,都算合并动了数。
+  动了数却不带标记的提交被点名、job 红;要判的提交超过 `--max-walk`(12)也红。同一棵树的提交共用一次录制(PR 的 head 与跟得上 main 的合成合并不重录)。
+  标记只认提交**标题**里的 `(numbers-move` 后接 `)`、`:`、`,`,没有别的放行方式(PR 标签 0.19.3 起不读)。
+  更正:本条此前写「合并提交本身不判」「PR 也可以加标签」「force-push 时按 SHA 取回旧 head 作 base」,第八次体检查出这三处各是一个洞,0.19.3 改掉。
+  不判的一种:两端指纹逐位相同的范围不走查,所以功能分支合并 main 时把 main 动的数丢掉,在该分支自己的 push 运行上是绿的;以 main 为 base 的 PR 运行与 main 的 push 运行会红。
 - 边界:main 没有分支保护时,红的 PR 照样能合并、也能绕过 PR 直接推 —— 那次推送自己的 push 检查仍会判,但挡不住(ROADMAP P2 #4)。
