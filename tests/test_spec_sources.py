@@ -219,7 +219,14 @@ def test_the_eye_width_tier_is_a_rate_range():
     for rate, want, key in ((24, 0.65, "rx_eye_width_ui@24-32"), (28, 0.65, "rx_eye_width_ui@24-32"),
                             (32, 0.65, "rx_eye_width_ui@24-32"), (16, 0.75, "rx_eye_width_ui")):
         c = with_data_rate(cfg, rate)
-        assert st.resolved_targets(c)["eye_width_ui"] == (want, "spec"), rate
+        # 28 GT/s has an eye-width tier and no raw-BER tier: that warning is the
+        # run's own (it leaked into the suite's summary, and only when no earlier
+        # test had asked about 28 GT/s first; eighth health check)
+        st._OFF_TABLE_WARNED.clear()
+        with warnings.catch_warnings(record=True) as seen:
+            warnings.simplefilter("always")
+            assert st.resolved_targets(c)["eye_width_ui"] == (want, "spec"), rate
+        assert [("raw-BER" in str(x.message), "eye-width" in str(x.message)) for x in seen] == ([(True, False)] if rate == 28 else []), rate
         assert st.target_keys(c)["eye_width_ui"] == key, rate
     st._OFF_TABLE_WARNED.clear()
     with pytest.warns(UserWarning, match="neither in the survey's rate list"):

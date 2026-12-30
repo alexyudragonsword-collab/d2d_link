@@ -74,7 +74,7 @@ python tools/budget_report.py configs/standard_32g_x5_coupled.yaml --sensitivity
 ```bash
 pip install -e ".[gui]"
 d2d-link-gui configs/standard_32g_x16_module.yaml        # http://127.0.0.1:8050,左栏列出 configs/ 里的场景
-d2d-link-gui configs/standard_32g_x5_coupled.yaml --workers 2 --port 8050
+d2d-link-gui configs/standard_32g_x5_coupled.yaml --workers 2 --port 8050    # --workers 是 GUI 的任务池(0 = 就地跑),不是配置里的 sim.workers(0 = 每核一个)
 d2d-link-gui configs/standard_32g_x5_coupled.yaml --also sensitivity,rate_sweep   # 启动时就排上敏感性与速率扫描
 ```
 

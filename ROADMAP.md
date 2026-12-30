@@ -7,7 +7,7 @@
 
 ---
 
-> 编号不重排:旧编号被代码注释、测试与 LOG 引用(P2 #1、#4 做完已删(#4 先后是第五、第六次体检余项),P3 #5 仍在 `tools/example_drift.py` 里被引用)。
+> 编号不重排:旧编号被代码注释、测试与 LOG 引用。P2 #1 做完已删;**P2 #4 被重用过**:先后是第五、第六次体检的余项(都已做完),现在是「main 没有分支保护」(第七次体检),旧文字里的「P2 #4」按日期辨认;P2 #5(第八次体检余项)0.19.4 做完已删;P2 #0 原题「性能」,现在只剩块缝一项;P3 #5 仍在 `tools/example_drift.py` 里被引用。
 
 ## P1 — 结论的可信度
 
@@ -38,12 +38,9 @@
 
 ## P2 — 一致性与能力
 
-0. **性能**(0.18.6 重量,4 核):统计引擎 x1 每 lane 0.7 s,x5 耦合模块 8.2 s、x16 模块 11.9 s;`sim.workers` 让模块的不同 lane 并行(0 = 每核一个,结果逐位相同):
-   x16 11.9 → 3.6 s、x5 8.2 → 3.1 s,指纹记录 45 → 27 s。单 lane 内的热点(cProfile x16 14.4 s):`_shift_add` 3.5 s(39.6 万次,每次约 9 µs)、
-   块核 `small_kernels` + `np.convolve` 约 3.3 s、`log10_tail` 2.0 s(scipy `log_ndtr`)。逐位不变的前提下这条链已到头:每一步至少六个 numpy 运算,
-   预分配双缓冲的原型逐位相同但不更快(0.07 对 0.07 s / 400 条链);再快要改求和顺序(动数)或 C 扩展 / numba,不做。默认仍是 1 个 worker:示例与 GUI 的任务本身已并行。
-   时域波形路径每 1e6 符号约 6 s,1e-8 的 25 误码点要 2.5e9 符号 ≈ 5 h(手动触发);`samples` 模式在有损线上不更快(脉冲尾 130 UI 内都 > 1e-6 主光标)。
-   分块合成的缝(`block_step_ratio` ≈ 1.4–2,x16 模块)未折算到 BER。
+0. **分块合成的缝没有折算到 BER**:时域引擎分块合成抖动,块边界处一步的 RMS 是块内的 1.4–2 倍(`block_step_ratio`,x16 模块 2.05;2^18 UI 一块,每 26 万符号一次),
+   对误码计数的影响没有量过;候选修法是重叠相加或更长的块(`cairn/forwarded-clock.md` 开放问题)。
+   (本条原题「性能」:逐位不变前提下统计引擎已到头,结论与剖面数字在 `cairn/engines.md`,不再是待办;1e-8 的 2.5e9 符号点约 5 h,手动触发,见同文件。)
 
 
 2. **bundled 配置的「过」都假定接收前端无限快**(bundled 配置不写 `rx.bw_hz`:规范没有这个数,是设计的主张)。一阶前端极点(噪声 3 mV 留在采样点)的翻转带宽,
@@ -62,13 +59,6 @@
 4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
-5. **第八次体检的余项**(2026-12-26,三路只读审查;A 组 0.19.1、C 组 0.19.2、B 组(CI 指纹守卫)0.19.3 已修,剩 D 组):
-   - **测试与记录**:
-     (a) `test_verdicts.py` 里两个要 dash 的测试在 CI 里永远跳过(test job 没装 dash,gui job 只跑 `test_gui.py`);同文件第 39 行只是重复第 36 行,守不住注释说的「容差不跨目标」。
-     (b) `cairn/engines.md:141` 说每次 push 都复核「并行 = 串行」,如今两边都用 `workers=0`,只剩一个 3 lane 的测试在守。
-     (c) 本文件顶部的编号说明过时(P2 #4 被重用),`tests/test_forwarded_clock.py:134` 引用的 P2 #4 现在指分支保护。
-     (d) `workers = 0` 在 GUI 里是「不并行、就地跑」,在 `sim.workers` 里是「每核一个进程」,同一个 0 意思相反。
-     (e) 杂项:P2 #0 实际只剩「块缝未折算到 BER」一项;`fingerprint.py:71` 判断的 `worst is None` 不可能发生;`run_examples --smoke 99` 一个都没匹配到也退出 0;`test_spec_sources` 漏出一条告警。
 
 ## P3 — 能力扩展
 

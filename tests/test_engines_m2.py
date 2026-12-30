@@ -78,8 +78,9 @@ def test_wander_dominated_with_tracker():
 
 def test_quarter_rate_clock_with_quadrature_skew():
     """0.15.0: ``forwarded_qdr`` samples on four phases; a quadrature skew
-    splits them -+q/2 on top of the duty-cycle split. Both engines see the
-    same four offsets."""
+    splits them -+q/2 on top of the duty-cycle split. Both engines read
+    ``ForwardedClock.sampling_offsets_ui`` and must agree within 2x with the
+    offsets on (the offsets themselves: ``test_quarter_rate_clock_pieces``)."""
     cfg = LinkConfig(channel=ChannelConfig(length_mm=2.0),
                      clocking=ClockingConfig(scheme="forwarded_qdr", pll_profile=PROFILE, data_path_rj_s=1e-12,
                                              clock_path_rj_s=1e-12, dcd_ui=0.04, qdr_quadrature_ui=0.06),

@@ -6,7 +6,9 @@ satisfies them passes. A refactor therefore has to be checked bit for bit
 config through the clock budget, the statistical engine and the time engine
 (at a small size), plus a set of synthetic links for the paths no config
 reaches: white PLL, rho < 1, a tree with delay and bandwidth, no tracker,
-infinite tracker, a CTLE, a DDR duty-cycle error, spare-lane repair.
+infinite tracker, a CTLE, a DDR duty-cycle error, spare-lane repair, the
+quarter-rate clock (receiver-side offsets, phase-generator jitter, Tx-side
+errors) and a free-running NEXT phase.
 
 Scalars are stored by ``repr`` and arrays by SHA-256, so the comparison is
 exact. Bit-exact means the same machine and library versions: record both
@@ -68,8 +70,8 @@ def link_values(cfg, res) -> dict:
     """The link's verdict and which table entry answered each target (tier key)."""
     from d2d_link.engine.statistical import target_keys
 
-    return {"passes": repr(bool(res.passes)), "worst_lane": repr(res.worst.lane) if res.worst is not None else "None",
-            "margin": repr(float(res.worst.margin)) if res.worst is not None else "None",
+    # res.worst raises when no lane is live; it is never None (a branch here said otherwise until 0.19.3)
+    return {"passes": repr(bool(res.passes)), "worst_lane": repr(res.worst.lane), "margin": repr(float(res.worst.margin)),
             "target_keys": repr(sorted(target_keys(cfg).items()))}
 
 

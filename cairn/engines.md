@@ -138,10 +138,12 @@ x1 每 lane 4.6 → 4.2 s;指纹 2698 项逐位相同(`fp_p3` → `fp_p4a`)。
 ## lane 并行(0.18.6)
 
 - `sim.workers` > 1(0 = 每核一个)时 `run_link` 把模块里**不同**的 lane(去重后的 key)交给进程池;每个 lane 的统计运行自成一体、确定性,
-  结果逐位等于顺序跑(`tests/test_lanes.py::test_parallel_lanes_are_bit_identical`)。`tools/fingerprint.py` 用 `workers=0` 记,
-  CI 的 base(旧工具顺序记)对 head(并行记)每次推送都在核这条承诺。4 核:x16 模块 11.9 → 3.6 s,x5 8.2 → 3.1 s,指纹记录 45 → 27 s。
+  结果逐位等于顺序跑(`tests/test_lanes.py::test_parallel_lanes_are_bit_identical`)。`tools/fingerprint.py` 用 `workers=0` 记。
+  更正(0.19.4):这里原来写「CI 的 base(旧工具顺序记)对 head(并行记)每次推送都在核这条承诺」—— 只在 0.18.6 那一次成立,此后 base 与 head 都并行记,指纹不再核它。
+  守它的是 `test_parallel_lanes_are_bit_identical` 的两个用例:3 lane 带 skew,以及 4 + 1 备用、坏一条、带 FEXT / NEXT 与反向 lane 相位的模块(0.19.4 加)。4 核:x16 模块 11.9 → 3.6 s,x5 8.2 → 3.1 s,指纹记录 45 → 27 s。
 - **坑:进程的启动方式**:forkserver / spawn 会在每个 worker 里重新导入调用方的 `__main__` —— 没有 `if __name__ == "__main__"` 的示例脚本会每个 worker 再跑一遍,
   从 stdin 喂的代码直接起不来(0.18.6 试过 forkserver 后撤回)。所以显式用 fork(Python 3.14 起默认是 forkserver);fork 一个多线程进程会出 DeprecationWarning,lane worker 不持锁。
   Windows 只能 spawn,那里调用方要加 `__main__` 守卫。
   contains: pitfall
+- 0.18.6 的剖面(cProfile,x16 模块 14.4 s):`_shift_add` 3.5 s(39.6 万次,每次约 9 µs)、块核 `small_kernels` + `np.convolve` 约 3.3 s、`log10_tail` 2.0 s(scipy `log_ndtr`);预分配双缓冲的原型 0.07 对 0.07 s / 400 条链。默认仍是 1 个 worker:示例与 GUI 的任务本身已并行。时域波形路径每 1e6 符号约 6 s;`samples` 模式在有损线上不更快(脉冲尾 130 UI 内都 > 1e-6 主光标)。
 - 单 lane 内没再提速:`_shift_add` 链每步至少六个 numpy 运算,预分配双缓冲逐位相同但不更快;改求和结合顺序会动数(铁律 6),不做。

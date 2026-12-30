@@ -486,7 +486,7 @@ def main(argv=None) -> int:
     ap.add_argument("--configs", type=Path, help="scenario directory (default: the config's directory, or ./configs)")
     ap.add_argument("--port", type=int, default=8050)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--workers", type=int, default=2, help="worker processes (0 = run inline)")
+    ap.add_argument("--workers", type=int, default=2, help="processes for the GUI's jobs (0 = run each job inline in the server process; not sim.workers, the lanes of one run, where 0 means one process per core)")
     ap.add_argument("--no-autorun", action="store_true")
     ap.add_argument("--open-drawer", action="store_true", help="start with the All-fields drawer open")
     ap.add_argument("--also", default="",

@@ -131,7 +131,8 @@ def test_block_tail_keeps_the_grid():
 def test_partial_correlation_matches_closed_form_over_many_blocks():
     """rho < 1 puts an independent 1/f^2-like realisation into the clock path,
     whose RMS scatters by ~10% per block; averaged over blocks it converges
-    on the closed form (ROADMAP P2 #4)."""
+    on the closed form (cairn/forwarded-clock.md, the note on the
+    lowest bins' chi-squared scatter)."""
     fc = ForwardedClock(_cfg(correlation=0.0))
     rng = np.random.default_rng(9)
     var = [float(np.var(fc.synthesize(1 << 18, rng)[0])) for _ in range(12)]
