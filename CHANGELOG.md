@@ -4,6 +4,20 @@
 
 ---
 
+## [0.19.4] — 2026-12-30 — 第八次体检 D 组:测试与记录(不动数)
+
+- **CI 里永远跳过的两个测试**:`tests/test_verdicts.py` 里两个要 dash 的测试,test job 没装 dash、gui job 只跑 `test_gui.py`,哪个 job 都不跑。
+  gui job 现在跑所有 `importorskip("dash")` 的测试文件(41 条,此前只有 `test_gui.py` 的),并且有 dash 测试被跳过就报错。
+- **守不住注释的断言**:`test_bundled_verdicts` 最后一行把眼宽和目标又比了一次(`res.passes` 已经比过)。改成它注释说的事:钉住的眼宽离目标 > 0.001 UI、裕度离零 > 0.002,容差不会跨过判定线。
+- **「并行 = 串行」少了一道守卫**:`cairn/engines.md` 写「CI 的 base 对 head 每次推送都在核」,只在 0.18.6 那一次成立(此后两边都并行记)。文档加更正;
+  `test_parallel_lanes_are_bit_identical` 加第二个用例:4 + 1 备用、坏一条、带 FEXT / NEXT 与反向 lane 相位的模块,`workers=0` 对顺序跑逐位相同。
+- **`workers = 0` 两处意思相反**:GUI 的 `--workers` 是任务池(0 = 就地跑),`sim.workers` 是一次运行里各 lane 的进程数(0 = 每核一个)。不改行为,在命令行帮助、schema 注释、`cairn/gui.md` 与 USAGE 写明。
+- **漏出的告警**:`test_the_eye_width_tier_is_a_rate_range` 在 28 GT/s 上触发的 raw-BER 表外告警进了测试总结,而且只在此前没有别的测试问过 28 GT/s 时才出现(与顺序有关)。现在测试自己清记录并断言每个速率恰好出哪条告警。
+- **杂项**:`run_examples.py` 的编号一个都没匹配到时退出 2(此前 `--smoke 99` 什么都没跑、退出 0);`fingerprint.py` 里判断 `res.worst is None` 的分支删掉(`worst` 无活 lane 时是抛错,从不返回 None;输出不变);
+  两处 docstring 改成与测试一致(`test_quarter_rate_clock_with_quadrature_skew`;`fingerprint.py` 的合成用例清单补上 QDR 三个与 NEXT 相位);`test_forwarded_clock.py` 里指向已被重用的「P2 #4」的引用改指专题文档。
+- **ROADMAP**:P2 #5(第八次体检余项)做完删除;P2 #0 原题「性能」改成它实际剩下的一项(块缝未折算到 BER),性能的结论与剖面数字搬进 `cairn/engines.md`;顶部编号说明写明 P2 #4 被重用过。
+- 指纹不变(4319 个值);测试数不变(331),其中一条多了一个用例。
+
 ## [0.19.3] — 2026-12-30 — 第八次体检 B 组:CI 指纹守卫的五个洞(不动数)
 
 - **force-push 后被改写的提交逃过审查**:此前拿旧 head 当比较基准,它不是新 head 的祖先。没带标记的动数提交先红,`--amend` 后 force-push 两端指纹相同,就绿了;

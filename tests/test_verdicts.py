@@ -35,8 +35,12 @@ def test_bundled_verdicts(name):
     assert res.passes is passes
     assert res.eye_width_min_ui == pytest.approx(eye, abs=0.001)
     assert res.worst.margin == pytest.approx(margin, abs=0.002)
+    # the tolerances above never straddle a verdict: a pinned eye within 0.001 UI of its
+    # target, or a margin within 0.002 of zero, would pass on either side of the line
+    # (until 0.19.3 this line compared the eye with the target again, which
+    # res.passes had already done; eighth health check)
     target = res.worst.targets["eye_width_ui"][0]
-    assert (res.eye_width_min_ui >= target) is passes                  # the tolerance never straddles the target
+    assert abs(eye - target) > 0.001 and abs(margin) > 0.002
 
 
 def test_x1_front_end_flip_bandwidth():

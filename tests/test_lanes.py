@@ -200,3 +200,20 @@ def test_parallel_lanes_are_bit_identical():
         assert np.array_equal(a.bathtub_ber, b.bathtub_ber) and np.array_equal(a.cursors_v, b.cursors_v)
     with pytest.raises(ValueError, match="sim.workers"):
         SimConfig(workers=-1)
+    # a module with neighbours, a dead lane and a spare: each lane has its own
+    # aggressors and the reverse-lane phase is carried from lane to lane. Both
+    # sides of the CI fingerprint are recorded with workers=0 since 0.18.6, so
+    # it no longer checks this promise; these two cases do (eighth health check)
+    from d2d_link.config import ChannelConfig
+
+    mod = LinkConfig(channel=ChannelConfig(xtalk="fext", xtalk_next="fixed", next_db=-16.0),
+                     lanes=LaneConfig(count=4, spare_count=1, failed=(1,), repair="spare", skew_ps=(1.0, 2.0, -3.0, 4.0, 0.5),
+                                      deskew_step_ps=1.0, reverse_adjacent=(0,)),
+                     clocking=ClockingConfig(pll_profile=PROFILE, data_path_rj_s=300e-15), sim=SimConfig(stat_phase_points=16))
+    one = run_link(mod)
+    par = run_link(dataclasses.replace(mod, sim=dataclasses.replace(mod.sim, workers=0)))
+    assert len(one.stat) == 4 and len({r.eye_width_ui for r in one.stat}) > 1
+    for a, b in zip(one.stat, par.stat):
+        assert (a.lane, a.eye_width_ui, a.eye_height_v, a.log10_ber, a.phase_ui, a.margin) == (b.lane, b.eye_width_ui, b.eye_height_v, b.log10_ber, b.phase_ui, b.margin)
+        assert np.array_equal(a.bathtub_ber, b.bathtub_ber) and np.array_equal(a.cursors_v, b.cursors_v)
+        assert a.extras.get("reverse_phase_ui") == b.extras.get("reverse_phase_ui")

@@ -150,6 +150,10 @@ def main(argv=None) -> int:
     paths = sorted(EXAMPLES.glob("[0-9][0-9]_*.py"))
     if a.only:
         paths = [p for p in paths if any(p.name.startswith(o) for o in a.only)]
+    if not paths:
+        # "--smoke 99" ran nothing and exited 0 (eighth health check)
+        print(f"no example matches {' '.join(a.only) or '[0-9][0-9]_*.py'} in {EXAMPLES}", file=sys.stderr)
+        return 2
     return run(paths, a.cap if a.smoke else 0, a.timeout, a.jobs, a.save)
 
 

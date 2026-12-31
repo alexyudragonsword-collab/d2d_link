@@ -75,7 +75,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[gui,test]"
       - name: GUI tests
-        run: pytest -q tests/test_gui.py
+        # every test file that needs dash, not test_gui.py alone: the two dash
+        # tests of test_verdicts.py were skipped by every job (the test jobs
+        # have no dash, this one named one file; eighth health check). -rs
+        # lists what was skipped, and a dash skip here is an error
+        run: |
+          files="$(grep -l 'importorskip("dash")' tests/test_*.py | tr '\n' ' ')"
+          echo "dash test files: $files"
+          out="$(pytest -q -rs $files)" || { echo "$out"; exit 1; }
+          echo "$out"
+          if echo "$out" | grep -q "could not import 'dash'"; then echo "::error::a dash test was skipped in the gui job"; exit 1; fi
 
   # The declared minimums, not the newest: pyproject promises numpy>=1.26,
   # scipy>=1.11, pyyaml>=6.0, and nothing else ever runs at those versions

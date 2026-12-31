@@ -23,6 +23,7 @@ authoring_mode: ai_generated
   页面永远拿不到 `LinkResult` 对象。
 - **铁律 5 在页面上**:每个规范 / 模型数带来源 chip(survey 紫、model 橙、yaml 蓝、default 灰、override 琥珀、spec 绿;0.16.1 起目标与 bump 间距多是 spec,`gui/state.py::source_of` 取表条目自己的标签);右栏"未核实输入"列出判定依赖的 survey 条目与 cite。
 - **长任务**:`JobManager` = `ProcessPoolExecutor(2)` + 按 (kind, 配置哈希, 参数) 的结果缓存;页面 `dcc.Interval` 1 s 轮询,回调永不阻塞;`workers=0` 内联跑(测试)。
+  注意两个 0 意思相反:GUI 的 `--workers` 是任务池,0 = 不起进程、就地跑;配置里的 `sim.workers` 是一次运行里各 lane 的进程数,0 = 每核一个。两者相互独立(第八次体检)。
   ETA 按同 kind、同 lane 数的历史平均。
 - 耗时基准(空闲机器):x1 1.6 s、x5 耦合 21 s、x16 29 s、bundled x64(无串扰、去重)0.9 s。
 

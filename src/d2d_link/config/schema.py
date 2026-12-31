@@ -501,7 +501,8 @@ class SimConfig:
     osr: int = 32                      # samples per UI on the waveform grid
     n_symbols: int = 200_000           # time engine, per lane
     seed: int = 1
-    workers: int = 1                   # processes for the distinct lanes of a module (0: one per core); results bit for bit
+    workers: int = 1                   # processes for the distinct lanes of a module (0: one per core -- not the GUI's
+                                       # --workers, its job pool, where 0 means inline); results bit for bit
                                        # the same as 1, only the wall clock changes (0.18.6)
     pattern: Literal["prbs15", "prbs31", "random"] = "prbs31"
     chunk_symbols: int = 65_536        # time engine block size
