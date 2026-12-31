@@ -165,8 +165,11 @@ def test_off_table_rate_warns_once_with_lane_workers():
 def test_quarter_rate_clock_warns_at_rates_the_source_does_not_list():
     """Eighth health check: ``forwarded_qdr`` was accepted silently at any
     rate, while the tutorial's clock-frequency table gives a second, quarter
-    rate frequency at 24 and 32 GT/s only. The two rates are held to the
-    table's own quote."""
+    rate frequency at 24 and 32 GT/s only. The two rates are read by key
+    from ``ucie.forwarded_clock_by_rate`` (0.19.5, spec_sources#83; until
+    then written in the engine and held to the text entry's quote), and the
+    clock frequency the config derives from the scheme equals the table's
+    at every rate it lists."""
     import warnings
 
     from d2d_link import spec
@@ -175,8 +178,19 @@ def test_quarter_rate_clock_warns_at_rates_the_source_does_not_list():
 
     quote = spec.all_entries()["forwarded_clock"].quote
     assert "32 | 16, 8; 24 | 12, 6; 16 | 8; 12 | 6; 8 | 4; 4 | 2" in quote     # two frequencies at 24 / 32 only
-    assert st.QUARTER_RATE_GTPS == (24.0, 32.0)
+    table = spec.forwarded_clock_table()
+    assert table["half"] == {4.0: 2.0, 8.0: 4.0, 12.0: 6.0, 16.0: 8.0, 24.0: 12.0, 32.0: 16.0}
+    assert table["quarter"] == {24.0: 6.0, 32.0: 8.0} and spec.quarter_rate_gtps() == (24.0, 32.0)
     qdr = R(LinkConfig(), clocking=ClockingConfig(scheme="forwarded_qdr"))
+    # LinkConfig.forwarded_clock_hz is rate / 2 or rate / 4 by scheme: the table's own frequencies
+    for name, base in (("half", LinkConfig()), ("quarter", qdr)):
+        for rate, ghz in table[name].items():
+            assert with_data_rate(base, rate).forwarded_clock_hz == pytest.approx(ghz * 1e9), (name, rate)
+    # both clocks put their two wires 1 UI apart (the shared derived entry): an edge
+    # every UI, which is why the model's QDR without skew is its DDR
+    from d2d_link.vendor.spec_sources import reader as ss
+
+    assert ss.ref("ucie.forwarded_clock_phase_ui#phase_2_minus_phase_1_ui", ss.load_table(spec.SURVEY_FILE)) == [1.0, 1.0]
     for rate, off in ((32, False), (24, False), (16, True), (8, True)):
         cfg = with_data_rate(qdr, rate)
         assert st.off_table_qdr(cfg) is off

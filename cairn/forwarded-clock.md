@@ -81,9 +81,10 @@ t_rx[k]   = (h_tree ⊛ t_pll)[k − τ] + n_t[k]                   树:延时 �
 
 ## 四分之一速率前向时钟(0.15.0;0.19.0 按教程 slide 57 改成正交两线;示例 15)
 
-- **出处**:Hot Chips 2023 教程 slide 54「Supports 2-way and 4-way interleaving TRX」与 slide 57 的时钟表(`ucie.forwarded_clock`,source: spec)。
+- **出处**:Hot Chips 2023 教程 slide 54「Supports 2-way and 4-way interleaving TRX」与 slide 57 的时钟表(`ucie.forwarded_clock`,source: spec;0.19.5 起那张表按速率读是 `ucie.forwarded_clock_by_rate`,本库用它定哪些速率有 rate/4 一档)。
   slide 57 的表有 Phase-1 / Phase-2 两列,框图里它们是 TXCK → RXCK 的**两根时钟线**:rate/2 时 90° / 270°(互补,一对差分),
-  rate/4(只有 24 / 32 GT/s,4 路交织)时 **45° / 135°,相差 90°,是正交的一对**;角度按时钟周期计,两种情况下 Phase-1 都在 0.5 UI,即数据眼中心。
+  rate/4(只有 24 / 32 GT/s,4 路交织)时 **45° / 135°,相差 90°,是正交的一对**;角度按时钟周期计,两种情况下 Phase-1 都在 0.5 UI、Phase-2 在 1.5 UI,两根线相隔 1 UI(`ucie.forwarded_clock_phase_ui`,derived)。
+  补充(0.19.5,上游 spec_sources#83 重读原文):「0.5 UI 即数据眼中心」里,0.5 UI 是折算,「眼中心」是 slide 58 时序图上读出来的,表和文字都没说角度相对谁;rate/4 时每一相自己是不是差分原文也没画;slide 57 与 58 没有互相指明,「Quad Clock 就是 45° / 135° 那一档」是按周期 4 UI、两相差 90° 对上的。
   所以 QDR 的四个采样相位就是两根线的上升、下降沿轮流(Phase-1 升、Phase-2 升、Phase-1 降、Phase-2 降),每个 UI 一个沿。
   收端框图里还有「Phase Gen」与「2/4 Phases」,原文没说它是直接用这四个沿还是再生成;本库按直接用建,它自己的抖动是 `qdr_phase_rj_s`。
 - **模型(0.19.0)**:时钟相位每 UI 看到一次,与 DDR 同一个 `g_clock`、同一套合成;QDR 只多两项,都是 source: model:

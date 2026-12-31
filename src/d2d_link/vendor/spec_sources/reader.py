@@ -1,4 +1,4 @@
-# Vendored from spec_sources@bbc0ccb49de4e0071e0bc21ea6bbe73fd92e1428: src/spec_sources/reader.py
+# Vendored from spec_sources@76f321f28335d7fdd09dca5894cb71766891c83d: src/spec_sources/reader.py
 # Adapted-copy policy: see src/d2d_link/vendor/__init__.py
 """Numbers about the outside world, with their provenance: the reader.
 

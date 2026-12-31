@@ -4,6 +4,17 @@
 
 ---
 
+## [0.19.5] — 2026-12-31 — 重新 pin spec_sources@76f321f:时钟表按键读(不动数)
+
+- **spec_sources#83 有了结果**:本库 0.19.0 报回「教程 slide 57 的 Phase-1 / Phase-2 是两根前向时钟线各自的相位」,上游重读公开教程后同意,改了 `ucie.forwarded_clock` 的 note 与 quote,
+  并新增两条:`ucie.forwarded_clock_by_rate`(那张表按速率读)、`ucie.forwarded_clock_phase_ui`(derived:角度折成 UI,两档的两根线都相隔 1 UI)。
+- **重新 pin**:bbc0ccb → 76f321f。vendor 的三个文件里只有 `data/ucie.yaml` 的内容变了(18 → 20 条),原有条目的值与单位一条没动;CI 的 vendor-drift 在新 pin 上核对。
+- **哪些速率有四分之一速率时钟,按键读**:`spec.forwarded_clock_table()` / `spec.quarter_rate_gtps()` 对那一条表做 `ref`(只查,不抄数);引擎里写死的 `QUARTER_RATE_GTPS = (24, 32)` 删掉。
+  告警文字里的出处从 `ucie.forwarded_clock` 改成 `ucie.forwarded_clock_by_rate`。
+- **测试**:配置按方案推出的时钟频率(速率 / 2、速率 / 4)在表列的每个速率上等于表值(六个半速率、两个四分之一速率);两档的两根线相隔 1 UI。
+- **记录**:`cairn/forwarded-clock.md` 补上上游指出的原文没说的三件事(角度相对谁、rate/4 时每一相是不是差分、slide 57 与 58 没有互相指明);ROADMAP P3 #2 的「等上游」删掉。
+- 指纹不变(4319 个值);测试数不变(331)。
+
 ## [0.19.4] — 2026-12-30 — 第八次体检 D 组:测试与记录(不动数)
 
 - **CI 里永远跳过的两个测试**:`tests/test_verdicts.py` 里两个要 dash 的测试,test job 没装 dash、gui job 只跑 `test_gui.py`,哪个 job 都不跑。

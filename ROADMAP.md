@@ -64,7 +64,7 @@
 
 1. 串扰:NEXT 的反向 lane 相位 0.14.9 起默认取 8 个相位里最差的(示例 08:边缘 lane 眼宽随相位只差 ≤ 0.0015 UI;1e-27 时 ≤ 0.0011);回程模块时钟相对本模块的漂移(相位随时间走)没有建模;
    单端 Touchstone 文件里距离 d 的左右两个邻 lane 取较强的一条(引擎按距离索引攻击 lane);带状线只做了一阶(FEXT = 0)。
-2. 四分之一速率前向时钟(`forwarded_qdr`;0.19.0 起按教程 slide 57 的正交两线建,不带偏差时与 DDR 逐位相同):收端 I/Q 偏差(`qdr_quadrature_ui`)、发端 I/Q 误差(`tx_qdr_quadrature_ui`,0.19.2)、两侧的占空比误差与收端相位发生器抖动(`qdr_phase_rj_s`)都没有规范值或实测值:x1 上收端 q = 0.02 UI 费 0.018 UI、发端 0.02 UI 费 0.031 UI(经树的泄漏 ×1.67)、100 fs 费 0.006 UI;发端的 PI + DCC 校正后剩多少、收端「Phase Gen」是直接用四个沿还是再生成,公开原文都没说。24 / 32 GT/s 以外用 QDR 只告警、不拒绝。**等上游**:spec_sources#83(2026-12-27 提)请它在 `ucie.forwarded_clock` 的 note 里写明 Phase-1 / Phase-2 是两根线各自的相位;它改了之后本库重新 pin,若给出按速率的时钟频率条目,`QUARTER_RATE_GTPS` 改成按键读。随机占空比误差有意不加(与白抖动不可区分,段 3 / 段 7 两次确认)。
+2. 四分之一速率前向时钟(`forwarded_qdr`;0.19.0 起按教程 slide 57 的正交两线建,不带偏差时与 DDR 逐位相同):收端 I/Q 偏差(`qdr_quadrature_ui`)、发端 I/Q 误差(`tx_qdr_quadrature_ui`,0.19.2)、两侧的占空比误差与收端相位发生器抖动(`qdr_phase_rj_s`)都没有规范值或实测值:x1 上收端 q = 0.02 UI 费 0.018 UI、发端 0.02 UI 费 0.031 UI(经树的泄漏 ×1.67)、100 fs 费 0.006 UI;发端的 PI + DCC 校正后剩多少、收端「Phase Gen」是直接用四个沿还是再生成,公开原文都没说。24 / 32 GT/s 以外用 QDR 只告警、不拒绝(这两个速率 0.19.5 起按键读 `ucie.forwarded_clock_by_rate`)。原文还没说的:角度相对谁、rate/4 时每一相自己是不是差分(`cairn/forwarded-clock.md`);教程 slide 58 另有时钟 postamble 16 UI / 32 UI 与门控的 8 UI 边界,本库没有建门控,上游也没建条目。随机占空比误差有意不加(与白抖动不可区分,段 3 / 段 7 两次确认)。
 3. 收端(段 7 之后还没有的):训练的 deskew 分辨率(眼监视器的样本数 0.15.7 起有了:`rx.training_dwell_symbols`,居中误差按 Poisson 计数的一阶式;x1 在 1e-6 / 1e7 符号时 σ 0.0006 UI)、前端的非线性与失调、噪声在时域里的符号间相关对簇统计的影响(波形路径已带相关,`error_bursts` 没有按它解读)。
 4. Android:段 8 的浏览器 GUI(`d2d_link.gui`,Dash)在手机上只差一个跑在服务器上的后端;本机 APK 要把 numpy / scipy 打进 Chaquopy,未排期。
    GUI 本身还没有的:多用户共享(缓存与 worker 没按用户隔离)、真实 bump map(平面图是一维物理编号)、深色主题(有意不做)。

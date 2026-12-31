@@ -3,6 +3,16 @@
 本文件按倒序记录实质性进展 —— 最新条目在本行正下方。每条保持简短(数字原值、被推翻的判断、下一步),
 结论沉淀进 `cairn/<topic>.md`。
 
+## 2026-12-31 · 重新 pin spec_sources@76f321f(feat/repin-spec-sources-76f321f,0.19.5,不动数)
+
+- spec_sources#83 上游回复:同意「Phase-1 / Phase-2 是两根时钟线的相位」,PR #84,pin 76f321f。旁证是 slide 58 时序图的两个波形名(Quad Clock Phase -1 / - 2)。
+- vendor:bbc0ccb → 76f321f,三个文件里只有 `data/ucie.yaml` 内容变(18 → 20 条:spec 18 / survey 1 / derived 1);换 pin 前先核过旧拷贝逐字节等于旧 pin。
+- 新条目 `ucie.forwarded_clock_by_rate`:半速率 4→2、8→4、12→6、16→8、24→12、32→16 GHz;四分之一速率 24→6、32→8 GHz。本库按键读,写死的 (24, 32) 删掉。
+- 测试:`forwarded_clock_hz`(速率 / 2、速率 / 4)在这 8 个点上等于表值。
+- 上游照实写了原文没说的:角度相对谁、rate/4 的每一相是不是差分、slide 57 / 58 没互相指明 —— 记进 `cairn/forwarded-clock.md`,不当事实用。
+- 指纹 4319 个值逐位不变;vendor_check 在恰好 76f321f 的检出上 8 verbatim / 1 adapted、无漂移。
+- 下一步:合并后到 spec_sources#83 回报换 pin 的提交,对方更新 `consumers.yaml` 后关 issue。
+
 ## 2026-12-30 · 第八次体检 D 组:测试与记录(feat/hc8-tests-records,0.19.4,不动数)
 
 - gui job 跑所有要 dash 的测试文件:41 条(此前 `test_verdicts.py` 的两条哪个 job 都不跑);有 dash 测试被跳过即报错。
