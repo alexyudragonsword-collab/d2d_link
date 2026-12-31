@@ -7,9 +7,6 @@ on:
   push:
     branches: ["**"]
   pull_request:
-    # labeled / unlabeled: adding the numbers-move label re-runs the PR with the
-    # label in its payload (a re-run reuses the old payload; seventh health check)
-    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 concurrency:
@@ -124,14 +121,14 @@ jobs:
   # Invariant #6: a change that is not meant to move a number must not move
   # one. The base and the head are fingerprinted on the same runner (bit-exact
   # means the same machine and library versions: a committed baseline would
-  # differ in the last bits between machines) and compared. On a pull request
-  # the base is the PR's base commit and the escape hatch is "(numbers-move" in
-  # the subjects of the PR's commits or the label `numbers-move`; on a push the
-  # base is the previous head of the branch (a force-push: that old head,
-  # fetched by SHA; a first push: the merge base with main) and the escape
-  # hatch is "(numbers-move" in the subject of every commit that moves numbers
-  # (merged-in PR commits are judged one by one, 0.18.2). Either way the diff
-  # is kept as an artifact for the CHANGELOG to explain.
+  # differ in the last bits between machines) and compared. The base is picked
+  # by tools/fingerprint_base.py (a PR: its base commit; a push: the previous
+  # head, after a force-push a merge base, on a first push the merge base with
+  # main) and a moved range is settled by tools/fingerprint_walk.py. The only
+  # escape hatch is "(numbers-move" in the SUBJECT of each commit that moves
+  # numbers -- a merge included when it moves a value itself; the PR label is
+  # not read since 0.19.3 (it left main red after the merge). Either way the
+  # diff is kept as an artifact for the CHANGELOG to explain.
   fingerprint:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -151,30 +148,12 @@ jobs:
         run: python tools/fingerprint.py record head.json
       - name: Pick the base
         id: base
-        # PR: its base. Push: the previous head (after a force-push fetched by
-        # SHA). A new branch's first push compares with the merge base on main
-        # -- never skipped silently; no base at all is an error
-        run: |
-          before="${{ github.event.before }}"
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            sha="${{ github.event.pull_request.base.sha }}"
-          elif [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$before^{commit}" 2>/dev/null; then
-            sha="$before"
-          elif [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] && git fetch --no-tags origin "$before" >/dev/null 2>&1; then
-            # a force-push: the old head is unreachable from the new one but still
-            # fetchable by SHA; comparing with it judges every rewritten commit
-            # (falling through to the merge base on main judged only HEAD^..HEAD;
-            # seventh health check)
-            sha="$before"
-            echo "::notice::force-push: comparing with the previous head $sha"
-          else
-            git fetch --no-tags origin main >/dev/null 2>&1 || true
-            sha="$(git merge-base HEAD origin/main 2>/dev/null || true)"
-            if [ "$sha" = "$(git rev-parse HEAD)" ]; then sha="$(git rev-parse HEAD^ 2>/dev/null || true)"; fi
-            echo "::notice::no previous head for this push; comparing with $sha"
-          fi
-          if [ -z "$sha" ]; then echo "::error::no base to compare the fingerprint with"; exit 1; fi
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        # every path of it has a temporary-repository test (tests/test_fingerprint.py);
+        # no base at all is an error, never a skip
+        run: >
+          python tools/fingerprint_base.py --event "${{ github.event_name }}"
+          --before "${{ github.event.before }}" --pr-base "${{ github.event.pull_request.base.sha }}"
+          --ref "${{ github.ref }}" --github-output "$GITHUB_OUTPUT"
       - name: Record the base
         run: |
           git worktree add ../base ${{ steps.base.outputs.sha }}
@@ -183,22 +162,19 @@ jobs:
           pip install --no-deps -e .
       - name: Compare
         env:
-          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
           BASE: ${{ steps.base.outputs.sha }}
-          # on a PR the checkout is GitHub's synthetic merge (first parent = base):
-          # walk the PR's own commits, whose messages carry the markers (0.18.0)
-          RANGE_HEAD: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+          EXCLUDE: ${{ steps.base.outputs.exclude }}
         run: |
           python tools/fingerprint.py compare base.json head.json > diff.txt || true
           cat diff.txt
           # A moved range is settled commit by commit (tools/fingerprint_walk.py):
-          # every non-merge commit of base..head (merged-in PR commits included)
-          # is judged against its own parent; unmarked range -> red, every commit
-          # marked -> green, mixed -> an unmarked commit that moved numbers is
-          # named and fails, and a mixed range over --max-walk fails. The marker
-          # is "(numbers-move" followed by ")", ":" or "," in the commit SUBJECT
-          # (0.18.2), or the PR label.
-          python tools/fingerprint_walk.py --base "$BASE" --head "$RANGE_HEAD" --base-json base.json --head-json head.json --labels "$PR_LABELS"
+          # every unmarked commit of base..HEAD is judged against its own parent,
+          # every unmarked merge (on a PR GitHub's synthetic merge too) against
+          # the three-way merge of its parents' fingerprints; one that moved
+          # numbers is named and fails, and more than --max-walk commits to
+          # judge fail. Commits already on main are not a branch's to answer
+          # for (EXCLUDE, empty on main and on a PR).
+          python tools/fingerprint_walk.py --base "$BASE" --base-json base.json --head-json head.json ${EXCLUDE:+--exclude "$EXCLUDE"}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
