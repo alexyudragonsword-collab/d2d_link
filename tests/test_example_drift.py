@@ -32,6 +32,18 @@ def test_expected_outputs_are_stored_normalised(drift):
         assert drift.normalise(text) == text, p.name
 
 
+def test_nothing_to_compare_is_not_a_match(drift, tmp_path):
+    """Ninth health check: an empty directory, or a mistyped one, printed
+    "0 output(s) match" and exited 0."""
+    import io
+
+    for new in (tmp_path, tmp_path / "no_such_dir"):
+        out = io.StringIO()
+        assert drift.compare(drift.EXPECTED, new, out=out) == 2
+        assert "nothing was compared" in out.getvalue() and "match" not in out.getvalue()
+    assert drift.main(["compare", str(tmp_path)]) == 2
+
+
 def test_timings_and_paths_are_masked(drift):
     raw = "a  [3.2s]\n18 runs in 33s\n  wrote /home/runner/work/d/d/examples/output/00_x.png\n"
     assert drift.normalise(raw) == "a  [~s]\n18 runs in ~s\n  wrote examples/output/00_x.png\n"

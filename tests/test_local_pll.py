@@ -80,7 +80,9 @@ def test_wander_is_normalised_and_tracked():
     fc = ForwardedClock(LinkConfig(clocking=ClockingConfig(data_path_wander_s=500e-15)))
     # the RMS is defined on [floor, fs/2] analytically; the grid sum sees ~4 % more (half a bin at each end)
     assert fc.residual_sigma_s() == pytest.approx(500e-15, rel=0.05)
-    assert _rms(fc, n=1 << 20) == pytest.approx(500e-15, rel=0.08)   # 1/f^2-like: one realisation scatters
+    # 1/f^2-like, so one block scatters: 4 blocks read 466-514 fs over seeds (454 at this one, outside the 8 %
+    # this line used to state and inside pytest's 1 ps floor); 64 blocks are within 2.6 % of the closed form
+    assert _rms(fc, n=1 << 24) / fc.residual_sigma_s() == pytest.approx(1.0, abs=0.04)
     tracked = ForwardedClock(LinkConfig(clocking=ClockingConfig(data_path_wander_s=500e-15, track_bw_hz=20e6)))
     assert tracked.residual_sigma_s() < 0.3 * 500e-15
     assert _rms(tracked) == pytest.approx(tracked.residual_sigma_s(), rel=0.05)

@@ -758,12 +758,17 @@ def candidates(repo: Path = REPO, expected: Path = EXPECTED, docs=(), strict: bo
 
 
 def compare(expected: Path, new: Path, repo: Path = REPO, out=None) -> int:
-    """Print what moved and where the docs quote it; 1 if anything differs.
+    """Print what moved and where the docs quote it; 1 if anything differs,
+    2 if ``new`` holds no output at all.
     Only the examples in ``new`` are compared, so a run of a few is enough to
     check those few."""
     out = out or sys.stdout
     exp = {p.stem: p for p in expected.glob("*.txt")}
     got = {p.stem: p for p in new.glob("*.txt")}
+    if not got:
+        # an empty or mistyped directory read "0 output(s) match", exit 0 (ninth health check)
+        print(f"no outputs (*.txt) in {new}: nothing was compared", file=out)
+        return 2
     docs = None
     moved, n_stale, unquoted = 0, 0, 0
     not_run = sorted(exp.keys() - got.keys())

@@ -2,6 +2,8 @@
 
 import importlib.util
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -340,6 +342,20 @@ def test_fingerprint_base_is_picked_on_every_path(tmp_path):
     assert sha == main_tip and _settle(w, tmp_path, fp_at, sha, exclude=exclude)[0]
     # a previous head that cannot be fetched any more is a force-push too
     assert pick(before="1" * 40)[0] == main_tip
+    # ... and one the origin still serves is fetched first (CI after a force-push: the checkout holds the new
+    # line only). Every call above passes fetch=False; this is the path CI takes (ninth health check)
+    origin = tmp_path.parent / (tmp_path.name + "_origin")
+    subprocess.run(["git", "clone", "-q", "--bare", str(tmp_path), str(origin)], check=True)
+    subprocess.run(["git", "-C", str(origin), "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)
+    gone = subprocess.run(["git", "-C", str(origin), "commit-tree", "-m", "a head pushed over", "-p", c1, f"{c1}^{{tree}}"],
+                          check=True, capture_output=True, text=True,
+                          env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+                               "GIT_COMMITTER_EMAIL": "t@t"}).stdout.strip()
+    git("remote", "add", "origin", origin.as_uri())
+    assert b._sha(gone, tmp_path) is None
+    sha, exclude, notes = b.pick("push", gone, "", feat, cwd=tmp_path)           # fetch=True, the default
+    assert b._sha(gone, tmp_path) == gone                                        # it was fetched ...
+    assert (sha, exclude) == (main_tip, "origin/main") and "judged afresh" in notes[0]   # ... and is not an ancestor
     # ---- force-push to main: the merge base of the old and the new head, every rewritten commit in the range
     git("checkout", "-q", "main")
     old = commit("main moves x, unmarked", x=3)

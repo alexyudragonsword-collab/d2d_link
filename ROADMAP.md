@@ -7,7 +7,7 @@
 
 ---
 
-> 编号不重排:旧编号被代码注释、测试与 LOG 引用。P2 #1 做完已删;**P2 #4 被重用过**:先后是第五、第六次体检的余项(都已做完),现在是「main 没有分支保护」(第七次体检),旧文字里的「P2 #4」按日期辨认;P2 #5(第八次体检余项)0.19.4 做完已删;P2 #0(原题「性能」,后来只剩块缝一项)0.19.6 做完已删;P3 #5 仍在 `tools/example_drift.py` 里被引用。
+> 编号不重排:旧编号被代码注释、测试与 LOG 引用。P2 #1 做完已删;**P2 #4 被重用过**:先后是第五、第六次体检的余项(都已做完),现在是「main 没有分支保护」(第七次体检),旧文字里的「P2 #4」按日期辨认;P2 #5(第八次体检余项)0.19.4 做完已删;P2 #0(原题「性能」,后来只剩块缝一项)0.19.6 做完已删;P2 #7、P2 #8、P3 #6 是第九次体检没做的三组(A 组 0.19.7 做完);P3 #5 仍在 `tools/example_drift.py` 里被引用。
 
 ## P1 — 结论的可信度
 
@@ -58,6 +58,19 @@
    漫游主导时误码成簇,这个样本量判断不了;合成残余的尾 2–4.5σ 是高斯的 0.95–1.10 倍(3.9e8 边沿)。
    要做:给 deep 加一个带漫游的点,判据按簇数而不是误码数定(`TimeResult.error_bursts`)。复现:上面那条慢漫游链路(25 mm、`noise_rms_v` 由 `tests/test_engines_m2.py::_tuned(cfg, 1e-6)` 调),`n_symbols=3.2e7`、`time_mode="samples"`(约 7 分钟)。
 
+7. **CI 指纹守卫还有三个洞**(第九次体检 B 组,未修;临时仓库复现,脚本思路见 `tests/test_fingerprint.py::_fp_repo`):
+   (a) 头提交信息带 `[skip ci]` 的推送不启动工作流,下一次推送的 `before` 就是它的头 —— 一个未标记、动数的提交永远不被判(工具一侧已复现:第二次推送「bit-identical」;GitHub 一侧依据其文档,未实推)。
+   (b) 交叉合并(两个合并基)时 `fingerprint_walk.py` 的 `git merge-base --octopus` 只给一个,按提交日期挑:git 自己干净的合并被判红,丢掉一侧已标记改动的合并被判绿(提交日期对调后两个判定都对)。
+   (c) 标记读的是 `git log --format=%s`,即第一段而不是第一行:第一行后不空行时正文里的 `(numbers-move)` 也算(`Tidy the docs\n… (numbers-move)` → 已标记);分支名带这个词时默认的合并标题也算。
+   另:`ci.yml` 把 `github.ref` 直接拼进 shell 行(分支名 `x";echo${IFS}INJECTED;"` 会执行,只有有推送权限的人能建这种分支);`vendor_check.py` 把任何以 import / from 开头的改动行算作「已适配」,不读 `__init__.py`,不看 `.py` / `.yaml` 以外的新文件;
+   `fingerprint_walk.py` 每次录制留下一个临时文件,`--labels` 还在解析;`record_at` 用的是工具自己的仓库而不是 `--repo`(所以没法写测试)。
+
+8. **ρ < 1 时两个引擎看到的杂散不一样**(第九次体检 C 组,未修,要先定口径):发端杂散分成共模的一份和时钟自己的一份,同频;时域合成里它们按本次运行抽到的相位做相量相加(一个正弦),
+   闭式预算按功率和、统计引擎按两个独立的反正弦核。`tests/test_clock_fidelity.py` 末尾那条链路(−10 dBc @ 2 MHz、ρ = 0.9)16 个种子下合成 RMS 是闭式的 0.26–1.39 倍;
+   ρ = 0.7、调到 1e-4 的链路 6 个种子时域 / 统计 0.77–1.30(2× 内)。bundled 配置 ρ = 1 或杂散只有飞秒级,不受影响。统计引擎是相位的系综平均、峰值也对;哪个口径算「对」没有定。
+   同组较小的:有本地 PLL 时发端时序图案整份返回、不过跟踪器(`forwarded.py` 的 `sampling_dcd_ui` / `tx_pattern_at_sampler_ui`;跟踪 2 MHz 时 0.04000 对 0.04001 UI,2 GHz 时对 0.03711,偏悲观);
+   `statistical.py` 的 `self.dcd_ui` 没人读且 QDR 下是已推翻的数;`off_table_qdr` 用精确浮点相等(32.00000000001 GT/s 会报「只列在 24 与 32」);`report.py` 把不起作用的确定性偏移旋钮也列进敏感度(每个白跑两遍链路);恰在 fs/2 的杂散合成结果随运行变(无配置校验)。
+
 4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
@@ -81,6 +94,11 @@
    NEXT 的 κ(1 + ε_eff/ε_r)/4 是与本库 FEXT 估计自洽的式子,未对照 Johnson & Graham 原文。
    有意不做:光标窗读满 512 UI(眼变 ≤ 0.18 mV / 1e-4 UI,模块运行 18 → 75 s,段 15 量过);verdict 瓷砖的判定用的就是 `StatResult.passes` 的同一组比较(查过,等价)。
 
+
+6. **第九次体检 D 组:过时的记录**(未修,只改文档):`cairn/engines.md` 统计引擎一节仍写「DDR 占空比误差(收端 `dcd_ui` + 有本地 PLL 时的发端 `tx_dcd_ui`)是两个相位平均」,
+   是 0.12 的口径(没有本地 PLL 的 x1、`tx_dcd_ui` 0.04 现在偏移 ∓0.0333 UI、眼宽 0.7191 UI);`tools/fingerprint.py` 的 `_small` 注释仍说 CI 每次推送都在核「并行 = 串行」(0.19.4 已撤回);
+   `src/d2d_link/vendor/spec_sources/__init__.py` 的文档串说 `ucie.advanced.spare_lanes_per_32` 有测试在读(没有);六篇 cairn 专题文档的 `updated:` 停在 2026-10 / 11,`forwarded-clock.md` 的 `contains` 没列 pitfall;
+   CHANGELOG 0.19.4 / 0.19.5 的「测试数不变(331)」是通过数,收集到的是 333。
 
 ## 边界(有意不做)
 

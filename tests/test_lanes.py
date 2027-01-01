@@ -185,7 +185,7 @@ def test_reverse_neighbour_only_on_an_edge_lane():
     assert LaneConfig(count=4, spare_count=1, repair="spare", reverse_adjacent=(4,)).reverse_adjacent == (4,)
 
 
-def test_parallel_lanes_are_bit_identical():
+def test_parallel_lanes_are_bit_identical(monkeypatch):
     """sim.workers runs a module's distinct lanes in processes (0.18.6): the
     x16 module 11.9 -> 3.6 s on 4 cores. Every lane's run is self-contained,
     so the results must equal the sequential ones bit for bit."""
@@ -211,7 +211,22 @@ def test_parallel_lanes_are_bit_identical():
                                       deskew_step_ps=1.0, reverse_adjacent=(0,)),
                      clocking=ClockingConfig(pll_profile=PROFILE, data_path_rj_s=300e-15), sim=SimConfig(stat_phase_points=16))
     one = run_link(mod)
+    # workers=0 is one per core: on a one-core machine that is the sequential path again and this compared it
+    # with itself (ninth health check), so the core count is pinned and the pool is seen to start
+    import concurrent.futures as cf
+    import os
+
+    started = []
+    real_pool = cf.ProcessPoolExecutor
+
+    def pool(*args, **kwargs):
+        started.append(kwargs.get("max_workers", args[0] if args else None))
+        return real_pool(*args, **kwargs)
+
+    monkeypatch.setattr(os, "cpu_count", lambda: 3)
+    monkeypatch.setattr(cf, "ProcessPoolExecutor", pool)
     par = run_link(dataclasses.replace(mod, sim=dataclasses.replace(mod.sim, workers=0)))
+    assert started == [3], started
     assert len(one.stat) == 4 and len({r.eye_width_ui for r in one.stat}) > 1
     for a, b in zip(one.stat, par.stat):
         assert (a.lane, a.eye_width_ui, a.eye_height_v, a.log10_ber, a.phase_ui, a.margin) == (b.lane, b.eye_width_ui, b.eye_height_v, b.log10_ber, b.phase_ui, b.margin)

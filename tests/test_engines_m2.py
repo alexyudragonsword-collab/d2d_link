@@ -28,7 +28,12 @@ def _tuned(cfg, target=1e-4):
             hi = mid
         else:
             lo = mid
-    return dataclasses.replace(cfg, rx=dataclasses.replace(cfg.rx, noise_rms_v=(lo * hi) ** 0.5))
+    noise = (lo * hi) ** 0.5
+    # an end of the bracket: jitter alone already gives more than ``target`` (or nothing reaches it), and the
+    # point compared would not be the one asked for. ``test_local_pll_jitter_dominated`` ran at 2.2e-2 that way
+    # until 0.19.7, and 0.19.6's first draft of the wander test at 2.81e-4 (ninth health check)
+    assert 1.01e-4 < noise < 0.49, f"cannot tune the noise to BER {target:g}: the bracket ended at {noise:.3g} V"
+    return dataclasses.replace(cfg, rx=dataclasses.replace(cfg.rx, noise_rms_v=noise))
 
 
 def _ratio(cfg, min_errors=25):
@@ -40,11 +45,18 @@ def _ratio(cfg, min_errors=25):
 
 
 def test_local_pll_jitter_dominated():
+    """Both clocks 24 dB noisier: jitter alone gives 3.4e-5 and the noise
+    tops it up to 1e-4. At the +30 dB this test used until 0.19.7 jitter
+    alone gave 2.2e-2, the tuning stopped at its lower bracket and the two
+    engines were compared there. The 200 kHz loop makes the jitter slow (one
+    correlation time is 25,000 UI), so the count needs symbols: 600,000 read
+    0.53-1.20 over seeds, three million 0.83-1.21."""
     cfg = LinkConfig(channel=ChannelConfig(length_mm=25.0),
                      clocking=ClockingConfig(pll_profile=PROFILE, local_pll_profile=LOCAL, local_pll_fn_hz=2e5,
-                                             local_pll_shift_db=30.0, pll_shift_db=30.0),
-                     rx=RxConfig(noise_rms_v=0.02), sim=SIM)
+                                             local_pll_shift_db=24.0, pll_shift_db=24.0),
+                     rx=RxConfig(noise_rms_v=0.02), sim=dataclasses.replace(SIM, n_symbols=3_000_000))
     r, s, t = _ratio(cfg)
+    assert s.ber == pytest.approx(1e-4, rel=0.05)
     assert s.jitter.local_pll_s > 1e-12 and s.jitter.common_leak_s > 1e-12
     assert s.sigma_jitter_s / cfg.ui > 0.05           # the clock, not only the noise, sets the margin
     assert 0.5 < r < 2.0, (r, s.ber, t.ber)
@@ -83,10 +95,7 @@ def test_wander_dominated_with_tracker():
     in clusters, and a ratio is only as good as its number of clusters.
 
     The wander band's floor defaults to fs / block, so the block size is
-    part of the link: the corner and the tracker are set for this block.
-    ``_tuned`` returns the end of its bracket without complaint when jitter
-    alone already gives more than the target (0.19.6's first draft of this
-    test ran at 2.81e-4 that way), so the point is checked too."""
+    part of the link: the corner and the tracker are set for this block."""
     cfg = LinkConfig(channel=ChannelConfig(length_mm=25.0),
                      clocking=ClockingConfig(pll_profile=PROFILE, data_path_wander_s=6e-12, track_bw_hz=5e7,
                                              wander_corner_hz=2e7),

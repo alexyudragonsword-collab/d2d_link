@@ -125,7 +125,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[touchstone,plot,test]"
       - name: Run every example (smoke size)
-        run: python tools/run_examples.py --smoke
+        run: python tools/run_examples.py --smoke --fail-on-skip
 
   # Invariant #6: a change that is not meant to move a number must not move
   # one. The base and the head are fingerprinted on the same runner (bit-exact
@@ -157,8 +157,9 @@ jobs:
         run: python tools/fingerprint.py record head.json
       - name: Pick the base
         id: base
-        # every path of it has a temporary-repository test (tests/test_fingerprint.py);
-        # no base at all is an error, never a skip
+        # its paths have temporary-repository tests (tests/test_fingerprint.py), the fetch of a
+        # pushed-over head included; no base at all is an error, never a skip. What no test runs is
+        # fingerprint_walk.record_at (a worktree, pip install -e, the recorder): this job is its test
         run: >
           python tools/fingerprint_base.py --event "${{ github.event_name }}"
           --before "${{ github.event.before }}" --pr-base "${{ github.event.pull_request.base.sha }}"
