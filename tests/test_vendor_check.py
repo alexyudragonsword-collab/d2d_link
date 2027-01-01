@@ -89,3 +89,37 @@ def test_strip_header_drops_only_the_two_attribution_lines():
              "# ucie -- the table's own comment", "entries: {}"]
     assert vc._strip_header(lines) == "# ucie -- the table's own comment\nentries: {}"
     assert vc._strip_header(["# not a header", "x = 1"]) == "# not a header\nx = 1"
+
+
+def test_only_a_pure_import_line_counts_as_re_homed():
+    """Ninth health check: any line starting with ``import`` or ``from``
+    counted, so ``import os; os.environ['X'] = '1'`` appended to a vendored
+    file left it "adapted". No sibling checkout needed."""
+    up = "import numpy as np\nfrom .analytic import skin\n\nx = 1\n"
+    assert vc._classify(up, up)[0] == "verbatim"
+    rehomed = up.replace("from .analytic import skin", "from d2d_link.vendor.halo.analytic import skin")
+    assert vc._classify(rehomed, up)[0] == "adapted"
+    assert vc._classify(up + "import os; os.environ['X'] = '1'\n", up)[0] == "local"
+    assert vc._classify(up + "from os import system; system('true')\n", up)[0] == "local"
+    assert vc._classify(up + "x = 2  # d2d_link: declared\n", up)[0] == "adapted"      # the explicit marker still does
+    for line in ("import a.b as c", "from a.b import (c, d)", "import a, b as c  # why", "    from . import x"):
+        assert vc._is_import(line), line
+
+
+def test_files_no_pin_answers_for_are_drift(tmp_path, monkeypatch):
+    """Ninth health check: only ``*.py`` and ``*.yaml`` were looked at and
+    ``__init__.py`` was never read, so ``data/extra.yml`` or code in a
+    package ``__init__`` passed unreported."""
+    (tmp_path / "pkg" / "data").mkdir(parents=True)
+    (tmp_path / "pkg" / "__init__.py").write_text('"""Doc."""\nfrom .reader import value\n\n__all__ = ["value"]\n')
+    assert vc.unchecked(tmp_path) == []
+    (tmp_path / "pkg" / "data" / "extra.yml").write_text("a: 1\n")
+    (tmp_path / "pkg" / "sub").mkdir()
+    (tmp_path / "pkg" / "sub" / "__init__.py").write_text('"""Doc."""\nimport os\nos.environ["X"] = "1"\n')
+    found = dict(vc.unchecked(tmp_path))
+    assert set(found) == {"pkg/data/extra.yml", "pkg/sub/__init__.py"}
+    assert "line 3" in found["pkg/sub/__init__.py"] and "not a .py or .yaml" in found["pkg/data/extra.yml"]
+    monkeypatch.setattr(vc, "VENDOR", tmp_path)
+    drift = [r for r in vc.check(vc.Siblings({}), {}) if r.status == "DRIFT"]
+    assert {r.rel for r in drift} == set(found)
+    assert vc.unchecked(REPO / "src" / "d2d_link" / "vendor") == []           # the real tree holds none

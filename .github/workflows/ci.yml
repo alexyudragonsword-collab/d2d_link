@@ -141,6 +141,9 @@ jobs:
   fingerprint:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+      checks: read            # tools/fingerprint_base.py reads the previous head's check runs
     steps:
       - uses: actions/checkout@v4
         with:
@@ -154,19 +157,30 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[touchstone,plot,test]"
       - name: Record the head
-        run: python tools/fingerprint.py record head.json
+        # --fail-on-skip: a case left out for a missing backend makes both sides smaller and still equal
+        run: python tools/fingerprint.py record head.json --fail-on-skip
       - name: Pick the base
         id: base
         # its paths have temporary-repository tests (tests/test_fingerprint.py), the fetch of a
         # pushed-over head included; no base at all is an error, never a skip. What no test runs is
         # fingerprint_walk.record_at (a worktree, pip install -e, the recorder): this job is its test
+        # The event's fields reach the shell through the environment: pasted into the command line, a
+        # branch named x";echo${IFS}INJECTED;" ran (ninth health check). GH_TOKEN lets the tool ask
+        # whether the previous head was judged at all (a [skip ci] push starts no workflow).
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
         run: >
-          python tools/fingerprint_base.py --event "${{ github.event_name }}"
-          --before "${{ github.event.before }}" --pr-base "${{ github.event.pull_request.base.sha }}"
-          --ref "${{ github.ref }}" --github-output "$GITHUB_OUTPUT"
+          python tools/fingerprint_base.py --event "$EVENT" --before "$BEFORE" --pr-base "$PR_BASE"
+          --ref "$REF" --slug "$GITHUB_REPOSITORY" --github-output "$GITHUB_OUTPUT"
       - name: Record the base
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
         run: |
-          git worktree add ../base ${{ steps.base.outputs.sha }}
+          git worktree add ../base "$BASE"
           pip install --no-deps -e ../base
           (cd ../base && python tools/fingerprint.py record "$GITHUB_WORKSPACE/base.json")
           pip install --no-deps -e .

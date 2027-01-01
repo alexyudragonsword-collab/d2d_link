@@ -190,6 +190,74 @@ def test_fingerprint_walk_reads_the_subject_only(tmp_path):
     git("commit", "-q", "--allow-empty", "-m", "Re-export (numbers-move, issue #4)", "-m", "body")
     subject = git("rev-parse", "HEAD")
     assert not w.marked(quoted, cwd=tmp_path) and w.marked(subject, cwd=tmp_path)
+    # ninth health check: git's %s is the first PARAGRAPH. With no blank line after the title the body was
+    # read as subject, and the quoted error marked the commit again
+    git("commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", 'Tidy the docs\nthe walk said "no commit carries (numbers-move)"')
+    assert not w.marked(git("rev-parse", "HEAD"), cwd=tmp_path)
+    # ... and a merge's default subject carries names nobody wrote as a marker
+    for default in ("Merge branch 'fix(numbers-move)'", "Merge branch 'fix(numbers-move)' into main",
+                    "Merge pull request #7 from owner/fix(numbers-move)", "Merge remote-tracking branch 'origin/x(numbers-move)'",
+                    "Merge branch 'x' of https://host/o/r(numbers-move)"):
+        assert not w.MARKER.search(w.subject_of(default)), default
+    for meant in ("Merge pull request #7 from owner/fix (numbers-move: the merge keeps both retunes)",
+                  "Merge branch 'fix' into main (numbers-move, resolved by hand)", "Retune the tree (numbers-move)"):
+        assert w.MARKER.search(w.subject_of(meant + "\n\nbody")), meant
+
+
+def test_fingerprint_walk_merges_two_merge_bases_before_judging(tmp_path):
+    """Ninth health check: a criss-cross history (main merged the branch
+    while the branch merged main) has two merge bases. ``git merge-base
+    --octopus`` printed one, picked by commit date, and the three-way check
+    over it called git's own clean merge a move (main's commit older) and
+    passed a merge that dropped the branch's marked move. The two bases are
+    merged first now, as git's recursive strategy does; either date order."""
+    import os
+
+    w = _walk_module()
+    for main_first in (True, False):
+        repo = tmp_path / f"r{int(main_first)}"
+        repo.mkdir()
+        git, commit, fp_at = _fp_repo(repo)
+
+        def dated(day, fn, *a, **k):
+            os.environ["GIT_AUTHOR_DATE"] = os.environ["GIT_COMMITTER_DATE"] = f"2026-01-{day:02d}T00:00:00Z"
+            try:
+                return fn(*a, **k)
+            finally:
+                del os.environ["GIT_AUTHOR_DATE"], os.environ["GIT_COMMITTER_DATE"]
+
+        root = dated(1, commit, "root", v=1, w=1)
+        git("checkout", "-q", "-b", "feat")
+        f1 = dated(3 if main_first else 2, commit, "feat: docs", doc="feat")
+        git("checkout", "-q", "main")
+        a1 = dated(2 if main_first else 3, commit, "main retunes v (numbers-move)", v=2)
+        dated(4, git, "merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", f1)          # main merges feat
+        m1 = git("rev-parse", "HEAD")
+        git("checkout", "-q", "feat")
+        dated(4, git, "merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feat", a1)  # feat merges main
+        dated(5, commit, "feat takes v back (numbers-move)", v=1)
+        f3 = dated(6, commit, "feat retunes w (numbers-move)", w=2)
+        assert sorted(w.merge_base([m1, f3], cwd=repo)) == sorted([a1, f1])
+        git("checkout", "-q", "main")
+        # git's own merge: v back to 1 (feat's marked move), w to 2
+        dated(7, git, "merge", "-q", "--no-ff", "-m", "Merge branch 'feat'", f3)
+        clean = git("rev-parse", "HEAD")
+        assert fp_at(clean) == {"v": "1", "w": "2"}
+        ok, msgs, _ = _settle(w, repo, fp_at, m1)
+        assert ok and f"{clean[:7]} merge: 0 values moved" in " ".join(msgs), (main_first, msgs)
+        # the same merge with feat's move of v dropped
+        git("reset", "-q", "--hard", m1)
+        git("merge", "-q", "--no-ff", "--no-commit", f3)
+        (repo / "v" / "v").write_text("2\n")
+        git("add", "-A")
+        dated(7, git, "commit", "-q", "-m", "Merge branch 'feat'")
+        dropped = git("rev-parse", "HEAD")
+        ok, msgs, _ = _settle(w, repo, fp_at, m1)
+        assert not ok and f"error: {dropped[:7]} moved 1 values" in " ".join(msgs) and msgs[-1].endswith(": v"), (main_first, msgs)
+        assert root and root != a1
+    # the merge of two fingerprints over a third; a value both sides changed differently equals neither
+    assert w.three_way({"a": 1, "b": 2, "c": 5}, {"a": 1, "b": 3, "c": 6}, {"a": 0, "b": 2, "c": 4}) == {"a": 1, "b": 3, "c": w.CONFLICT}
+    assert w.three_way({"a": 1}, {"a": 2}, None) == {"a": w.CONFLICT}
 
 
 def test_fingerprint_walk_blames_no_commit_for_what_main_moved(tmp_path):
@@ -294,7 +362,7 @@ def test_fingerprint_walk_leaves_mains_commits_to_main(tmp_path):
     assert not ok and "no commit to attribute" in msgs[0]
 
 
-def test_fingerprint_base_is_picked_on_every_path(tmp_path):
+def test_fingerprint_base_is_picked_on_every_path(tmp_path, monkeypatch):
     """Eighth health check: the base was picked by shell in ci.yml with no
     test, and two paths were wrong. One temporary repository per path."""
     b = _walk_module("fingerprint_base")
@@ -356,6 +424,42 @@ def test_fingerprint_base_is_picked_on_every_path(tmp_path):
     sha, exclude, notes = b.pick("push", gone, "", feat, cwd=tmp_path)           # fetch=True, the default
     assert b._sha(gone, tmp_path) == gone                                        # it was fetched ...
     assert (sha, exclude) == (main_tip, "origin/main") and "judged afresh" in notes[0]   # ... and is not an ancestor
+    # ---- a previous head nobody judged (ninth health check): GitHub starts no workflow for a push whose head
+    # commit says [skip ci], and the next push took that head as its base -- an unmarked move was never judged
+    git("checkout", "-q", "-B", "skip", main_tip)
+    s1 = commit("judged head")
+    s2 = commit("Retune the tree, unmarked", x=5)
+    s3 = commit("Typo [skip ci]")
+    s4 = commit("docs")
+    git("update-ref", "refs/remotes/origin/skipmain", c0)
+    asked = []
+
+    def verdicts(*judged_shas, answer=True):
+        return lambda s: (asked.append(s), (s in judged_shas) if answer is True else answer)[1]
+
+    kw = dict(cwd=tmp_path, fetch=False)
+    sha, exclude, notes = b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(s1), **kw)
+    assert (sha, exclude) == (s1, None) and "has no fingerprint verdict" in notes[0] and "2 commit(s) in between" in notes[0]
+    assert asked == [s3, s2, s1]
+    ok, msgs, _ = _settle(w, tmp_path, fp_at, sha)
+    assert not ok and "no commit subject in the range carries" in msgs[0]              # the skipped move is judged now
+    assert _settle(w, tmp_path, fp_at, s3)[0]                                          # from the skipped head: green
+    # a previous head that was judged is the base, as before
+    assert b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(s3), **kw) == (s3, None, [])
+    # GitHub cannot be asked, or nothing has a verdict as far back as the tool looks: the previous head, loudly
+    sha, _, notes = b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(answer=None), **kw)
+    assert sha == s3 and notes[0].startswith("warning: could not ask GitHub")
+    monkeypatch.setattr(b, "MAX_BACK", 2)
+    sha, _, notes = b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(), **kw)
+    assert sha == s3 and notes[0].startswith("warning: no fingerprint verdict")
+    monkeypatch.undo()
+    # on main, back to the root with no verdict anywhere: an error
+    with pytest.raises(b.NoBase, match="back to the root"):
+        b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(), **kw)
+    # on a branch the walk stops at main: the branch is judged afresh from its merge base with main
+    sha, exclude, notes = b.pick("push", s3, "", "refs/heads/skip", judged=verdicts(), **kw)
+    assert (sha, exclude) == (main_tip, "origin/main") and "the merge base with origin/main" in notes[0]
+    assert s4
     # ---- force-push to main: the merge base of the old and the new head, every rewritten commit in the range
     git("checkout", "-q", "main")
     old = commit("main moves x, unmarked", x=3)
@@ -393,10 +497,11 @@ def test_fingerprint_tools_cli(tmp_path, capsys):
         return w.main(["--base", base_sha, "--head", head_sha, "--base-json", str(tmp_path / "b.json"),
                        "--head-json", str(tmp_path / "h.json"), "--repo", str(repo), *extra])
 
-    assert walk(base, marked_head, "--labels", "null") == 0
+    assert walk(base, marked_head) == 0
     assert walk(marked_head, silent) == 1 and "::error::" in capsys.readouterr().out
-    assert walk(marked_head, silent, "--labels", '["numbers-move"]') == 1          # the label waives nothing
-    assert "label is not read" in capsys.readouterr().out
+    with pytest.raises(SystemExit):                                               # the label's argument is gone (0.19.8)
+        walk(marked_head, silent, "--labels", '["numbers-move"]')
+    capsys.readouterr()
     git("update-ref", "refs/remotes/origin/feat", silent)
     assert walk(base, silent, "--exclude", "origin/feat") == 0 and "already on origin/feat" in capsys.readouterr().out
     assert walk(base, silent, "--exclude", "origin/nowhere") == 1 and "does not name a commit" in capsys.readouterr().out
@@ -426,3 +531,30 @@ def test_fingerprint_records_the_verdict_and_its_targets(fp):
     assert {"passes", "margin", "target.eye_width_ui"} <= moved
     assert not moved & {"eye_width_ui", "eye_height_v", "ber", "bathtub"}            # the eye itself did not move
     assert a["target.eye_width_ui"] == repr((0.65, "spec"))
+
+
+def test_a_case_left_out_for_a_missing_backend_is_said(monkeypatch, tmp_path, capsys):
+    """Without scikit-rf the Touchstone case was dropped in silence: the
+    recording held 4187 values instead of 4319 and two such recordings were
+    "bit-identical" (reported by spec_sources when it accepted our re-pin).
+    The recording says what it left out, and CI's --fail-on-skip refuses it."""
+    spec = importlib.util.spec_from_file_location("fingerprint_tool", REPO / "tools" / "fingerprint.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    monkeypatch.setattr(tool, "record_configs", lambda: {"c": {"v": 1}})
+
+    def synthetic():
+        tool.SKIPPED.append("synthetic / touchstone_per_lane (scikit-rf is not installed)")
+        return {"s": {"v": 2}}
+
+    monkeypatch.setattr(tool, "record_synthetic", synthetic)
+    assert tool.main(["record", str(tmp_path / "a.json")]) == 0
+    assert "skipped: synthetic / touchstone_per_lane" in capsys.readouterr().out
+    assert tool.main(["record", str(tmp_path / "b.json"), "--fail-on-skip"]) == 1
+    # the real case builder: None, and a note, when the import fails
+    import builtins
+
+    real_import = builtins.__import__
+    monkeypatch.setattr(builtins, "__import__", lambda name, *a, **k: (_ for _ in ()).throw(ImportError(name))
+                        if name == "skrf" else real_import(name, *a, **k))
+    assert tool._touchstone_case(None) is None

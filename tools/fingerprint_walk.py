@@ -9,7 +9,8 @@ fingerprint moved is settled here, commit by commit:
   equal the parent's (each recorded in a worktree with its own code);
 - an unmarked MERGE is judged against the three-way merge of its parents'
   fingerprints: a value only one side changed since the merge base must be
-  that side's, a value both sides left alone must stay. A merge that brings a
+  that side's, a value both sides left alone must stay (two merge bases are
+  merged first, as git does; 0.19.8). A merge that brings a
   value of its own (a conflict resolved by hand), drops one side's move, or
   joins two different moves of the same value fails unless its subject is
   marked (0.19.3; merges were not judged at all before);
@@ -25,8 +26,9 @@ be an ancestor of ``head``; ``tools/fingerprint_base.py`` picks it.
     python tools/fingerprint_walk.py --base SHA --base-json base.json --head-json head.json [--exclude REF]
 
 The marker is ``(numbers-move`` followed by ``)``, ``:`` or ``,`` in the
-commit's SUBJECT line; the body does not count, so quoting it in prose does
-not mark a commit. There is no other waiver: the PR label ``numbers-move``
+commit's SUBJECT: the message's first line, minus the branch names of a
+default merge subject (``subject_of``). The body does not count, so quoting
+it in prose does not mark a commit. There is no other waiver: the PR label ``numbers-move``
 waived the pull-request run only and left main red after the merge (eighth
 health check), and is not read since 0.19.3.
 
@@ -41,13 +43,16 @@ matched anywhere in the message, ranges over ``--max-walk`` passed with a
 warning, and a commit of a PR behind main was compared with main's newer
 tip (all three: seventh health check, 0.18.2); merges were never judged, a
 merge of main re-walked main's commits, and the label was a trap (eighth
-health check, 0.19.3).
+health check, 0.19.3); the subject was read as the first paragraph and from
+branch names, and a criss-cross merge was judged over one of its two merge
+bases (ninth health check, 0.19.8).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -90,11 +95,17 @@ def parents(sha: str, cwd: Path = REPO) -> list[str]:
     return git("rev-list", "--parents", "-n", "1", sha, cwd=cwd).split()[1:]
 
 
-def merge_base(shas: list[str], cwd: Path = REPO) -> str | None:
-    """The parents' merge base (the best one when there are several), None
-    for unrelated histories."""
-    r = subprocess.run(["git", "merge-base", "--octopus", *shas], cwd=cwd, capture_output=True, text=True)
-    return r.stdout.strip() or None
+def merge_base(shas: list[str], cwd: Path = REPO) -> list[str]:
+    """Every merge base of the commits, none for unrelated histories.
+
+    Criss-cross histories (main merged the branch while the branch merged
+    main) have two. ``git merge-base --octopus`` prints one of them, picked
+    by commit date, and the three-way check over that one called git's own
+    clean merge a move and passed a merge that dropped a marked move; with
+    the commit dates swapped both verdicts were right (ninth health check).
+    ``settle`` merges the bases first, as git's recursive strategy does."""
+    r = subprocess.run(["git", "merge-base", "--all", "--octopus", *shas], cwd=cwd, capture_output=True, text=True)
+    return r.stdout.split()
 
 
 def tree(sha: str, cwd: Path = REPO) -> str:
@@ -104,27 +115,46 @@ def tree(sha: str, cwd: Path = REPO) -> str:
     return git("rev-parse", f"{sha}^{{tree}}", cwd=cwd).strip()
 
 
+def subject_of(message: str) -> str:
+    """The text a marker is looked for in: the message's FIRST LINE, minus
+    the names git and GitHub put into a merge's default subject.
+
+    ``git log --format=%s`` is the first paragraph, not the first line: a
+    message with no blank line after its title had its body read as subject
+    ("Tidy the docs\\n... carries (numbers-move)" was marked -- 6320ed7's
+    hole again). And "Merge branch 'fix(numbers-move)'" or "Merge pull
+    request #7 from owner/fix(numbers-move)" carried the marker in a branch
+    name nobody wrote as one (both: ninth health check)."""
+    lines = message.splitlines()
+    first = lines[0] if lines else ""
+    if first.startswith("Merge "):
+        first = re.sub(r"'[^']*'", "''", first)                                   # Merge branch 'x' / tag 'x' / commit 'x'
+        first = re.sub(r"\b(from|of|into) \S+", r"\1", first)                    # ... from owner/branch, of <url>, into <branch>
+    return first
+
+
 def marked(sha: str, cwd: Path = REPO) -> bool:
     """The commit's subject line carries the marker. Only the subject: a
     body that quotes the walk's own error ("... carries (numbers-move)")
     matched the whole-message search, and 6320ed7 passed as marked for it
-    (seventh health check)."""
-    subject = git("log", "-1", "--format=%s", sha, cwd=cwd)
-    return bool(MARKER.search(subject))
+    (seventh health check). See ``subject_of`` for what the subject is."""
+    return bool(MARKER.search(subject_of(git("log", "-1", "--format=%B", sha, cwd=cwd))))
 
 
-def record_at(sha: str, out: Path) -> dict:
-    """Fingerprint of commit ``sha`` with its own code: a worktree, an
-    editable install of it, its own tools/fingerprint.py."""
+def record_at(sha: str, out: Path, repo: Path = REPO) -> dict:
+    """Fingerprint of commit ``sha`` of ``repo`` with its own code: a
+    worktree, an editable install of it, its own tools/fingerprint.py.
+    (``--repo`` was ignored here until 0.19.8: a test that reached this
+    would have added a worktree to, and reinstalled, the real checkout.)"""
     with tempfile.TemporaryDirectory(prefix="fpwalk_") as tmp:
         wt = Path(tmp) / "wt"
-        git("worktree", "add", "--detach", str(wt), sha)
+        git("worktree", "add", "--detach", str(wt), sha, cwd=repo)
         try:
             subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", str(wt)], check=True)
             subprocess.run([sys.executable, "tools/fingerprint.py", "record", str(out)], cwd=wt, check=True)
         finally:
-            git("worktree", "remove", "--force", str(wt))
-            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", str(REPO)], check=True)
+            git("worktree", "remove", "--force", str(wt), cwd=repo)
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--no-deps", "-e", str(repo)], check=True)
     return json.loads(out.read_text(encoding="utf-8"))
 
 
@@ -141,6 +171,29 @@ def flat(fingerprint: dict) -> dict[str, object]:
 
     walk([], fingerprint)
     return out
+
+
+CONFLICT = "<the merge bases disagree>"
+
+
+def three_way(a: dict, b: dict, o: dict | None) -> dict[str, object]:
+    """The flat three-way merge of two fingerprints over ``o``: a value one
+    side changed is that side's, a value both changed alike is theirs, a
+    value they changed differently is ``CONFLICT`` (equal to no recorded
+    value, so in ``moved_by`` both sides count as having changed it)."""
+    a, b, o = flat(a), flat(b), flat(o) if o is not None else None
+    out: dict[str, object] = {}
+    for k in set(a) | set(b) | set(o or ()):
+        x, y = a.get(k), b.get(k)
+        if x == y:
+            out[k] = x
+        elif o is not None and x == o.get(k):
+            out[k] = y
+        elif o is not None and y == o.get(k):
+            out[k] = x
+        else:
+            out[k] = CONFLICT
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def moved_by(commit_fp: dict, parent_fps: list[dict], origin_fp: dict | None = None) -> list[str]:
@@ -215,8 +268,30 @@ def settle(base: str, base_fp: dict, head_fp: dict, max_walk: int, recorder=reco
     def fp_of(sha):
         key = tree_of(sha)
         if key not in cache:
-            cache[key] = recorder(sha, Path(tempfile.mkstemp(suffix=".json")[1]))
+            fd, name = tempfile.mkstemp(suffix=".json")
+            os.close(fd)
+            try:
+                cache[key] = recorder(sha, Path(name))
+            finally:
+                Path(name).unlink(missing_ok=True)       # every recording left one behind (ninth health check)
         return cache[key]
+
+    def bases(shas_):
+        found = base_of(shas_)
+        return [] if not found else [found] if isinstance(found, str) else list(found)
+
+    def origin_of(shas_, depth=0):
+        """The fingerprint the parents are merged over: their merge base's;
+        with two merge bases the merge of those two over THEIR merge base
+        (git's recursive strategy builds the same virtual ancestor); None
+        for unrelated histories and for anything deeper, where every side
+        counts as having changed everything (the merge says so or fails)."""
+        found = bases(shas_)
+        if len(found) == 1:
+            return fp_of(found[0])
+        if len(found) == 2 and depth < 4:
+            return three_way(fp_of(found[0]), fp_of(found[1]), origin_of(found, depth + 1))
+        return None
 
     msgs, bad = [f"{s[:7]} marked: not judged" for s in shas if flags[s]], False
     for s in todo:
@@ -224,8 +299,7 @@ def settle(base: str, base_fp: dict, head_fp: dict, max_walk: int, recorder=reco
         if not ups[s]:
             msgs.append(f"{s[:7]} unmarked: a root commit, nothing to compare it with")
             continue
-        origin = base_of(ups[s]) if merge else None
-        moved = moved_by(fp_of(s), [fp_of(p) for p in ups[s]], fp_of(origin) if origin else None)
+        moved = moved_by(fp_of(s), [fp_of(p) for p in ups[s]], origin_of(ups[s]) if merge else None)
         what = "merge" if merge else "unmarked"
         against = "the three-way merge of its parents" if merge else "its parent"
         msgs.append(f"{s[:7]} {what}: {len(moved)} values moved against {against}")
@@ -245,16 +319,12 @@ def main(argv=None) -> int:
     ap.add_argument("--head-json", type=Path, required=True, help="the fingerprint of the checked-out HEAD")
     ap.add_argument("--exclude", default=None, help="a ref whose commits are not this range's to answer for "
                                                     "(origin/main on every branch but main)")
-    ap.add_argument("--labels", default="[]", help="not read since 0.19.3 (the label waived the PR run only)")
     ap.add_argument("--max-walk", type=int, default=12)
     ap.add_argument("--head", default="HEAD", help="the range's last commit (default: the checkout; on a PR GitHub's "
                                                    "synthetic merge, judged as a merge)")
     ap.add_argument("--repo", type=Path, default=REPO, help=argparse.SUPPRESS)       # tests
     a = ap.parse_args(argv)
     cwd = a.repo
-    if "numbers-move" in (json.loads(a.labels or "[]") or []):
-        print("::notice::the numbers-move label is not read since 0.19.3: it waived this run and left main red after "
-              "the merge. Mark the subject of each commit that moves numbers.")
     base_fp, head_fp = json.loads(a.base_json.read_text()), json.loads(a.head_json.read_text())
     checkout = git("rev-parse", "HEAD", cwd=cwd).strip()
     base = git("rev-parse", a.base, cwd=cwd).strip()
@@ -268,7 +338,8 @@ def main(argv=None) -> int:
     if a.exclude and not git_ok("rev-parse", "--verify", "--quiet", f"{a.exclude}^{{commit}}", cwd=cwd):
         print(f"::error::error: --exclude {a.exclude} does not name a commit here")
         return 1
-    ok, msgs = settle(base, base_fp, head_fp, a.max_walk, shas=commits(base, head, cwd=cwd, exclude=a.exclude),
+    ok, msgs = settle(base, base_fp, head_fp, a.max_walk, recorder=lambda s, o: record_at(s, o, cwd),
+                      shas=commits(base, head, cwd=cwd, exclude=a.exclude),
                       is_marked=lambda s: marked(s, cwd=cwd), parents_of=lambda s: parents(s, cwd=cwd),
                       base_of=lambda ps: merge_base(ps, cwd=cwd), tree_of=lambda s: tree(s, cwd=cwd),
                       known={checkout: head_fp}, excluded=a.exclude)
