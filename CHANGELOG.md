@@ -4,6 +4,23 @@
 
 ---
 
+## [0.19.8] — 2027-01-01 — 第九次体检 B 组:CI 指纹守卫的洞(不动数)
+
+ROADMAP P2 #7 做完已删。只改 `tools/`、`ci.yml` 和测试;指纹 4484 个值相对 0.19.7 逐位不变。
+
+- **没跑的推送现在会被判**。头提交信息带 `[skip ci]` 的推送 GitHub 不启动工作流,下一次推送以它的头为 base,它带来的未标记动数提交永远漏过。
+  `tools/fingerprint_base.py --slug owner/name` 向 GitHub 问上一个 head 上有没有 fingerprint 的结论(成功、失败或正在跑都算;取消、超时、没跑不算),没有就沿第一父链往回找到最近一个有结论的提交,中间的提交并进本次范围;
+  分支上找到 main 为止,整条分支从与 main 的分叉点重新判。问不到 GitHub(没有 `gh`、没有权限)时打 `::warning::` 并用旧行为。fingerprint job 加了 `checks: read` 权限。
+- **交叉合并**(main 合并了分支、分支也合并了 main,两个合并基):`git merge-base --octopus` 按提交日期挑一个,把 git 自己干净的合并判红、把丢掉一侧已标记改动的合并判绿。
+  现在取全部合并基;两个时先把它们的指纹合并成一个虚拟基(git 的 recursive 策略同样做法),多于两个时每一侧都算动过、合并必须自己带标记。两种日期顺序都进了测试。
+- **标记只读第一行**:`git log --format=%s` 是第一段,标题后不空行时正文里的 `(numbers-move)` 也算;合并默认标题里的分支名(`Merge branch 'fix(numbers-move)'`、`Merge pull request #7 from o/fix(numbers-move)`)也算。
+  `subject_of` 取第一行,并去掉合并标题里的分支名 / URL;有意写在合并标题后面的标记照常认。
+- `ci.yml` 不再把 `github.ref` 等事件字段拼进 shell 命令行(分支名 `x";echo${IFS}INJECTED;"` 会被执行),改经环境变量传。
+- `tools/vendor_check.py`:只有纯 import 语句才算「重定位的 import」(`import os; os.environ['X'] = '1'` 原来也算);`.py` / `.yaml` 以外的文件、以及除文档串 / import / `__all__` 之外还有代码的包 `__init__.py` 报 DRIFT。现有 9 个文件的结论不变(8 verbatim、1 adapted)。
+- `tools/fingerprint.py`:缺可选后端而跳过的用例会说出来,`--fail-on-skip`(CI 的 head 录制带上)时退出 1。没装 scikit-rf 时指纹是 4187 而不是 4319 个值、两边照样「逐位相同」,这是 spec_sources 验收我们的重新 pin 时发现并告知的。
+- 小的:`fingerprint_walk.py` 每次录制留下的临时文件现在删掉;`--labels` 参数删掉(0.19.3 起不读);`record_at` 用 `--repo` 指的仓库而不是工具自己的。
+- 测试 342 个(+4)。
+
 ## [0.19.7] — 2027-01-01 — 第九次体检 A 组:测试没守住的地方(指纹新增 165 个值,原有的不动)
 
 第九次体检(三路只读审查,0.19.1–0.19.6)分四组;这一版只做 A 组,B / C / D 三组记在 ROADMAP(P2 #7、P2 #8、P3 #6)。不改源码。
