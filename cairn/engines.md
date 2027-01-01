@@ -44,7 +44,7 @@ authoring_mode: ai_generated
   原始读数 1.026 UI)。截断后 `extras["eye_width_clipped"] = True`、原值在 `eye_width_raw_ui`、`summary()` 打 "(clipped)"。
 
 **时域引擎**(`engine/timedomain.py`)不近似统计引擎假设的任何东西:同一脉冲(fftconvolve)、同一噪声(采样点上加)、
-同一抖动谱(`ForwardedClock.synthesize` 的逐符号残余);分块含过去 n_tail 与未来 n_pre 符号。PRBS 按 t 位一步向量化。
+同一抖动谱(`ForwardedClock.synthesize` 的逐符号残余;0.19.6 起合成在块缝处不再抬高残余,见 `forwarded-clock.md`「块边界」—— 此前有漫游 + 跟踪器的链路时域多数误码);分块含过去 n_tail 与未来 n_pre 符号。PRBS 按 t 位一步向量化。
 段 4:超过 2^24 符号时抖动按块流式合成(`synthesize_blocks`),2.5e9 符号不再需要 20 GB;`sim.time_mode: samples` 只算采样值
 (每符号的光标按它自己的采样瞬间线性内插后与符号序列点乘,与波形路径的 `np.interp` 同一算术,误码逐个相同、样本差 1e-12 V),
 唯一近似是 `time_cursor_floor`(默认 1e-6 × 主光标)—— 但 25 mm 有损线的脉冲尾在 130 UI 内都高于它,光标一个不少,所以**不比 FFT 波形快**

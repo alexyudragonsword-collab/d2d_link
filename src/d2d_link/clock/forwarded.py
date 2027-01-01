@@ -55,6 +55,7 @@ blocks.
 
 from __future__ import annotations
 
+import cmath
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -142,7 +143,7 @@ class ForwardedClock:
             raise ValueError(f"clocking: the tracker loop (track_bw_hz {ck.track_bw_hz!r}, alpha {self.alpha:.3g}, "
                              f"track_delay_ui {self.delay}) is unstable: with the latency in its feedback path a "
                              f"loop this fast diverges; lower track_bw_hz or track_delay_ui")
-        self.block_step_ratio: float = float("nan")   # set by synthesize(): boundary step / inner step RMS
+        self.block_step_ratio: float = float("nan")   # set by synthesize(): boundary step / inner step RMS (how coloured)
 
     # ------------------------------------------------------------- pieces
     @staticmethod
@@ -215,7 +216,9 @@ class ForwardedClock:
     def tree_wrap_fraction(self) -> float:
         """The share of each synthesis block the tree delay wraps around
         (the block-wise FFT filtering is circular): tau / (block UI). 30 ps
-        on 2^18 UI of 31.25 ps is 3.7e-6 -- about one edge per block."""
+        on 2^18 UI of 31.25 ps is 3.7e-6 -- about one edge per block. The
+        noise is periodic over the block, so the wrap costs it nothing; the
+        spurs are not and no longer go through this path (0.19.6)."""
         return self.tau / (self.cfg.sim.jitter_block * self.ui)
 
     def h_tree(self, f: np.ndarray) -> np.ndarray:
@@ -460,10 +463,12 @@ class ForwardedClock:
 
         Synthesised block by block (``sim.jitter_block`` edges): the common
         PLL phase, the clock path, the local PLL and the tree once per block
-        for the module, the data path once per lane; the tracker's state runs
-        on across blocks. Below fs/block nothing is representable, which is
-        where the closed form's band starts too. :meth:`synthesize_blocks`
-        yields the same blocks one at a time for runs too long to hold.
+        for the module, the data path once per lane. Each block is one period
+        of a periodic realisation, and the tracker enters it in the steady
+        state of that period (see :meth:`synthesize_blocks`). Below fs/block
+        nothing is representable, which is where the closed form's band
+        starts too. :meth:`synthesize_blocks` yields the same blocks one at a
+        time for runs too long to hold.
         """
         n_lanes = self.cfg.lanes.count if n_lanes is None else n_lanes
         blocks = list(self.synthesize_blocks(n_edges, rng, n_lanes))
@@ -473,13 +478,39 @@ class ForwardedClock:
 
     def synthesize_blocks(self, n_edges: int, rng: np.random.Generator, n_lanes: int | None = None):
         """The blocks of :meth:`synthesize`, each ``(n_lanes, <= jitter_block)``,
-        as a generator: a 2.5e9-symbol run never holds its jitter at once."""
+        as a generator: a 2.5e9-symbol run never holds its jitter at once.
+
+        The noise of a block is one period of a periodic realisation (shaped
+        in the FFT domain, the clock path applied circularly) and independent
+        of the next block's. Two things used to go wrong at the seam between
+        blocks, both fixed in 0.19.6:
+
+        * The tracker's state ran on across the seam, so it entered every
+          block holding the previous block's slow part: for about 1 / alpha
+          edges the residual was the new block's wander *plus* the old one's
+          (sigma x1.44 after a seam on the x16 module, x2.27 on a
+          wander-dominated link, whose time-domain count at 1e-6 came out 21x
+          the statistics). The tracker is now warmed on the block's own last
+          edges and enters it in the periodic steady state: the residual has
+          the closed form's variance at every edge.
+        * The spurs were added to the noise and went through the same
+          circular clock path, but a spur is not periodic over a block (its
+          phase runs on the global edge index): a tree delay read the spur
+          from the block's far end for its first tau / UI edges (a -10 dBc
+          spur at 2 MHz through 800 ps: 11-18 ps right after a seam where the
+          closed form leaves 101 fs). Each spur is now carried through the
+          clock path and the tracker by their transfer functions at its own
+          frequency (:meth:`_spur_synthesis_terms`), exactly and with no
+          start-up; the tracker's output for the noise and for the spurs are
+          added before the phase interpolator's rounding.
+        """
         ck = self.cfg.clocking
         n_lanes = self.cfg.lanes.count if n_lanes is None else n_lanes
         block = self.cfg.sim.jitter_block
         a = self.alpha
         b_coef, a_coef = self._tracker_coefficients()
-        zi = np.zeros((n_lanes, max(len(b_coef), len(a_coef)) - 1)) if a > 0.0 else None
+        order = max(len(b_coef), len(a_coef)) - 1
+        warm = self._tracker_settling_edges(a_coef) if a > 0.0 else 0
         step_s = self.cfg.pi_step_ui * self.ui
         # the spurs' starting phases: drawn once per run (only when there are
         # any, so a spur-free profile keeps its noise realisation bit for bit)
@@ -488,38 +519,48 @@ class ForwardedClock:
         ph_c = rng.uniform(0.0, TWOPI, len(tx_spurs)) if tx_spurs else None
         ph_c2 = rng.uniform(0.0, TWOPI, len(tx_spurs)) if tx_spurs and self.rho < 1.0 else None
         ph_l = rng.uniform(0.0, TWOPI, len(lo_spurs)) if lo_spurs else None
+        spur_terms = self._spur_synthesis_terms(tx_spurs, lo_spurs, ph_c, ph_c2, ph_l)
         pos = 0
         while pos < n_edges:
             n = min(block, n_edges - pos)
             n_fft = block if n < block else n   # a short tail keeps the block's grid
             out = np.empty((n_lanes, n))
-            c = self._pll_block(n_fft, rng) + self._sinusoids(tx_spurs, ph_c, pos, n_fft)
+            c = self._pll_block(n_fft, rng)
             if self.rho == 1.0:
                 clk = c
             else:
-                clk = (self.rho * c + math.sqrt(1.0 - self.rho ** 2)
-                       * (self._pll_block(n_fft, rng) + self._sinusoids(tx_spurs, ph_c2, pos, n_fft)))
+                clk = self.rho * c + math.sqrt(1.0 - self.rho ** 2) * self._pll_block(n_fft, rng)
             if ck.clock_path_rj_s > 0.0:
                 clk = clk + rng.normal(0.0, ck.clock_path_rj_s, n_fft)
             if ck.clock_path_wander_s > 0.0:
                 clk = clk + self._wander_block(ck.clock_path_wander_s, n_fft, rng)
-            local = self._local_block(n_fft, rng)
-            if local is not None and lo_spurs:
-                local = local + self._sinusoids(lo_spurs, ph_l, pos, n_fft)
-            clk = self._through_clock_path(clk, local)
+            clk = self._through_clock_path(clk, self._local_block(n_fft, rng))
             if ck.tree_rj_s > 0.0:
                 clk = clk + rng.normal(0.0, ck.tree_rj_s, n_fft)
             if ck.qdr_phase_rj_s > 0.0:
                 clk = clk + rng.normal(0.0, ck.qdr_phase_rj_s, n_fft)
+            spur, theta_spur = self._spur_block(spur_terms, pos, n)      # before the tracker, and what it tracks of it
             for lane in range(n_lanes):
                 data = c
                 if ck.data_path_rj_s > 0.0:
                     data = data + rng.normal(0.0, ck.data_path_rj_s, n_fft)
                 if ck.data_path_wander_s > 0.0:
                     data = data + self._wander_block(ck.data_path_wander_s, n_fft, rng)
-                delta = (data - clk)[:n]
+                noise = data - clk
+                delta = noise[:n] if spur is None else noise[:n] + spur
                 if a > 0.0:
-                    theta, zi[lane] = lfilter(b_coef, a_coef, delta, zi=zi[lane])
+                    # the last ``warm`` edges of the block's periodic extension, in order: a partial
+                    # tail first, then whole periods (whole periods first and the tail last is not
+                    # continuous where they join -- the first draft of 0.19.6 did that, and a tracker
+                    # needing 1.02 blocks entered at 0.74 of the variance)
+                    z = np.zeros(order)
+                    if warm % n_fft:
+                        _, z = lfilter(b_coef, a_coef, noise[n_fft - warm % n_fft:], zi=z)
+                    for _ in range(warm // n_fft):
+                        _, z = lfilter(b_coef, a_coef, noise, zi=z)
+                    theta, _ = lfilter(b_coef, a_coef, noise[:n], zi=z)
+                    if theta_spur is not None:
+                        theta = theta + theta_spur
                     if step_s > 0.0:
                         theta = step_s * np.round(theta / step_s)
                     delta = delta - theta
@@ -527,11 +568,66 @@ class ForwardedClock:
             yield out
             pos += n
 
+    def _spur_synthesis_terms(self, tx_spurs, lo_spurs, ph_c, ph_c2, ph_l) -> list[tuple[float, complex, complex]]:
+        """``(offset_hz, d, t)`` per sinusoid: ``Re(d exp(j 2 pi f k UI))`` is
+        its share of data minus clock before the tracker at edge ``k``, and
+        ``Re(t exp(...))`` the tracker's output for it (``t = d L``, so the
+        residual's amplitude is ``|d - t| = |d E|``, :meth:`spur_terms`'
+        number). A Tx spur is common: data sees it whole and the clock
+        ``rho G`` of it, plus -- for rho < 1 -- the clock's own copy at an
+        independent phase through ``sqrt(1 - rho^2) G``; a local PLL spur
+        reaches the clock through ``H_tree (1 - H_pll)``."""
+        out: list[tuple[float, complex, complex]] = []
+
+        def add(f0: float, d: complex) -> None:
+            lz = 1.0 - complex(self.e_track(np.array([f0]))[0])
+            out.append((f0, d, d * lz))
+
+        for i, (f0, amp) in enumerate(tx_spurs):
+            g = complex(self.g_clock(np.array([f0]))[0])
+            add(f0, amp * cmath.exp(1j * ph_c[i]) * (1.0 - self.rho * g))
+            if ph_c2 is not None:
+                add(f0, -amp * cmath.exp(1j * ph_c2[i]) * math.sqrt(1.0 - self.rho ** 2) * g)
+        for i, (f0, amp) in enumerate(lo_spurs):
+            fa = np.array([f0])
+            add(f0, -amp * cmath.exp(1j * ph_l[i]) * complex((self.h_tree(fa) * (1.0 - self.h_pll(fa)))[0]))
+        return out
+
+    def _spur_block(self, terms, k0: int, n: int) -> tuple[np.ndarray | None, np.ndarray | None]:
+        """The spurs' share of data minus clock over edges k0 .. k0 + n - 1
+        and the tracker's output for it (None, None without spurs; the phase
+        runs on the global edge index, so it is continuous across blocks)."""
+        if not terms:
+            return None, None
+        k = np.arange(k0, k0 + n, dtype=np.float64) * self.ui
+        spur, theta = np.zeros(n), np.zeros(n)
+        for f0, d, t in terms:
+            w = np.exp(1j * TWOPI * f0 * k)
+            spur += (d * w).real
+            theta += (t * w).real
+        return spur, (theta if self.alpha > 0.0 else None)
+
+    def _tracker_settling_edges(self, a_coef: np.ndarray) -> int:
+        """Edges after which the tracker has forgotten its starting state to
+        double precision (36 time constants of its slowest pole), capped at
+        four blocks: a tracker slower than that has its corner below the
+        lowest frequency a block holds and nothing in the block to track."""
+        block = self.cfg.sim.jitter_block
+        slowest = float(np.max(np.abs(np.roots(a_coef))))
+        if not slowest < 1.0:
+            return 4 * block
+        return int(min(4 * block, math.ceil(36.0 / (1.0 - slowest))))
+
     @staticmethod
     def _block_step_ratio(x: np.ndarray, block: int) -> float:
         """RMS of the residual's step across block boundaries over the RMS of
-        its step inside blocks: ~1 means the block-wise synthesis leaves no
-        seam; NaN with a single block."""
+        its step inside blocks; NaN with a single block. The blocks are
+        independent realisations, so a residual that is correlated from edge
+        to edge steps further across a seam than inside a block (up to
+        sqrt(2) sigma): above 1 this says how coloured the residual is, not
+        that anything is wrong. What a seam must not do is change the
+        residual's variance after it, and since 0.19.6 it does not
+        (``tests/test_clock_fidelity.py``)."""
         if x.size <= block or x.size < 2:
             return float("nan")
         steps = np.diff(x)
@@ -539,14 +635,6 @@ class ForwardedClock:
         at = np.arange(block, x.size, block) - 1
         seam = float(np.sqrt(np.mean(steps[at] ** 2)))
         return seam / inner if inner > 0.0 else float("nan")
-
-    def _sinusoids(self, spurs: list[tuple[float, float]], phases: np.ndarray | None, k0: int, n: int) -> np.ndarray:
-        """Sum of the spurs' sinusoids over edges k0 .. k0 + n - 1 (phase
-        continuous across blocks because k is the global edge index)."""
-        if not spurs or phases is None:
-            return np.zeros(n)
-        k = np.arange(k0, k0 + n, dtype=np.float64) * self.ui
-        return sum(a * np.cos(TWOPI * f0 * k + ph) for (f0, a), ph in zip(spurs, phases))
 
     def _pll_block(self, n: int, rng: np.random.Generator) -> np.ndarray:
         """One realisation of the Tx PLL timing jitter [s] over ``n`` edges."""

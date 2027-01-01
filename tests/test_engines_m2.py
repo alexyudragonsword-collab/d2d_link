@@ -3,6 +3,8 @@ latency, the advanced package, a CTLE, a duty-cycle error."""
 
 import dataclasses
 
+import pytest
+
 from conftest import PROFILE
 from d2d_link.config import (ChannelConfig, ClockingConfig, CtleConfig, LinkConfig, PackageConfig, RxConfig,
                              SimConfig)
@@ -68,12 +70,31 @@ def test_advanced_package_with_ctle_and_dcd():
 
 
 def test_wander_dominated_with_tracker():
+    """Wander through a tracker, over 976 synthesis blocks (2^12 edges each)
+    and enough error clusters to tell 1x from 2x.
+
+    Until 0.19.6 the tracker carried each block's wander into the next and
+    this link counted 2.09-2.96 times the statistics (12 seeds, all above
+    2); it now counts 0.91-1.09 times (about 400 errors in 290 clusters).
+    The test that stood here before had a 2 MHz corner under a 5 MHz tracker
+    and a million symbols: on the default 2^18 block that is three seams and
+    about 60 clusters, so it passed on main and, over seeds, scattered
+    between 0.76 and 2.0 even with the fix. With slow wander the errors come
+    in clusters, and a ratio is only as good as its number of clusters.
+
+    The wander band's floor defaults to fs / block, so the block size is
+    part of the link: the corner and the tracker are set for this block.
+    ``_tuned`` returns the end of its bracket without complaint when jitter
+    alone already gives more than the target (0.19.6's first draft of this
+    test ran at 2.81e-4 that way), so the point is checked too."""
     cfg = LinkConfig(channel=ChannelConfig(length_mm=25.0),
-                     clocking=ClockingConfig(pll_profile=PROFILE, data_path_wander_s=6e-12, track_bw_hz=5e6,
-                                             wander_corner_hz=2e6),
-                     rx=RxConfig(noise_rms_v=0.01), sim=dataclasses.replace(SIM, n_symbols=1_000_000))
+                     clocking=ClockingConfig(pll_profile=PROFILE, data_path_wander_s=6e-12, track_bw_hz=5e7,
+                                             wander_corner_hz=2e7),
+                     rx=RxConfig(noise_rms_v=0.01), sim=dataclasses.replace(SIM, n_symbols=4_000_000, jitter_block=1 << 12))
     r, s, t = _ratio(cfg)
-    assert 0.5 < r < 2.0, (r, s.ber, t.ber)
+    assert s.ber == pytest.approx(1e-4, rel=0.05)      # the point asked for: the tuning did not run out of noise
+    assert t.error_bursts > 200, t.error_bursts
+    assert 0.75 < r < 1.5, (r, s.ber, t.ber)
 
 
 def test_quarter_rate_clock_with_quadrature_skew():
