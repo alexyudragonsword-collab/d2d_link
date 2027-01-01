@@ -216,6 +216,15 @@ def test_the_tracker_enters_each_block_in_its_steady_state():
     q = dataclasses.replace(cfg, clocking=dataclasses.replace(cfg.clocking, track_delay_ui=4, pi_step_ui=0.01))
     ratio, _ = _variance_after_a_seam(ForwardedClock(q), 1600)
     assert ratio == pytest.approx(1.0, abs=0.1), ratio
+    # a run shorter than a block (every fingerprint case, and the last block of every run) is the head of a
+    # full block's realisation and is warmed on that block's tail, not on its own (its own gave 2.8 here)
+    k, near, far = int(round(1.0 / fc.alpha)), 0.0, 0.0
+    rng = np.random.default_rng(6)
+    for _ in range(1600):
+        x = fc.synthesize(2048, rng, 1)[0]
+        near += float(np.mean(x[:k] ** 2))
+        far += float(np.mean(x[1024:] ** 2))
+    assert near / far == pytest.approx(1.0, abs=0.1), near / far
     # a tracker that needs more than one block to settle: the warm-up is the last edges of the block's
     # periodic extension in order, partial tail first (whole blocks first gave 0.74 here; ninth health check)
     for bw, lo, hi in ((4.39e7, 1.0, 1.1), (2.2e7, 2.0, 2.1)):

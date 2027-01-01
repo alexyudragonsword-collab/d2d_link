@@ -52,10 +52,11 @@
    延拓是外推(直通按最后十倍频的斜率,耦合沿直通的衰减):合成文件上剩 0.005 UI 的直通延拓误差;真实文件的带外行为未知,文件带宽低于 4 × Nyquist 时把这一项列进该链路的不确定度。
 
 6. **最深的一致性点不含漫游**(0.19.6 发现):每周的 3e-8 点(`tests/test_engines_deep.py`)的链路没有漫游;「漫游 + 跟踪器」只在套件的 1e-4 处核
-   (`test_wander_dominated_with_tracker`,2^14 一块、61 条缝)。而 0.19.6 修掉的毛病正是越深越大(同一链路 1e-4 处 ×1.3、1e-6 处 ×21)。
-   修后手动核过:1e-4 处 1.02(1271 误码 / 954 簇)、1e-5 处 0.87(140 / 96,均 1.6e7 符号、2^14 一块);1e-6 处 3.2e7 符号只有 8 误码 / 1 簇(期望约 40),
+   (`test_wander_dominated_with_tracker`:20 MHz 转角、50 MHz 跟踪、2^12 一块,修前 2.09–2.96、修后 0.91–1.09)。而 0.19.6 修掉的毛病正是越深越大(x16 模块折算:1e-4 处 ×1.04、1e-8 处 ×2.35)。
+   修后在慢漫游链路(6 ps、2 MHz 转角、5 MHz 跟踪、`wander_floor_hz=32e9/2**18`)上手动核过:1e-4 处 1.02(1271 误码 / 954 簇)、1e-5 处 0.87(140 / 96,均 1.6e7 符号、2^14 一块);
+   1e-6 处(默认 2^18 一块、3.2e7 符号)只有 8 误码 / 1 簇(期望约 40;修前同一点 845 误码 / 15 簇,×21),
    漫游主导时误码成簇,这个样本量判断不了;合成残余的尾 2–4.5σ 是高斯的 0.95–1.10 倍(3.9e8 边沿)。
-   要做:给 deep 加一个带漫游的点,判据按簇数而不是误码数定(`TimeResult.error_bursts`)。复现:`test_engines_m2.py` 那条链路,`_tuned(cfg, 1e-6)`、`n_symbols=3.2e7`、`time_mode="samples"`(约 7 分钟)。
+   要做:给 deep 加一个带漫游的点,判据按簇数而不是误码数定(`TimeResult.error_bursts`)。复现:上面那条慢漫游链路(25 mm、`noise_rms_v` 由 `tests/test_engines_m2.py::_tuned(cfg, 1e-6)` 调),`n_symbols=3.2e7`、`time_mode="samples"`(约 7 分钟)。
 
 4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
