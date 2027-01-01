@@ -155,6 +155,19 @@ def _touchstone_case(sim):
                       lanes=LaneConfig(count=3), sim=dataclasses.replace(sim, engine="statistical"))
 
 
+def _spur_profile() -> str:
+    """A clean 10 GHz clock with one -20 dBc spur at 3 MHz, written to a
+    temporary directory: no bundled Tx profile has a spur large enough to
+    reach a digit the fingerprint records."""
+    import tempfile
+
+    from d2d_link.clock.profile import ClockProfile
+
+    f = np.logspace(2, 9.6, 40)
+    path = Path(tempfile.mkdtemp(prefix="d2d_fp_")) / "spur.yaml"
+    return str(ClockProfile(10e9, f, np.full(f.size, -150.0), spurs=((3e6, -20.0),), source="fingerprint").save(path))
+
+
 def record_synthetic() -> dict:
     from d2d_link.clock.forwarded import ForwardedClock
     from d2d_link.config import (ChannelConfig, ClockingConfig, CtleConfig, LaneConfig, LinkConfig,
@@ -194,6 +207,23 @@ def record_synthetic() -> dict:
                                           lanes=LaneConfig(count=3, reverse_adjacent=(0,)),
                                           clocking=ClockingConfig(pll_profile=prof, data_path_rj_s=300e-15),
                                           sim=dataclasses.replace(sim, engine="statistical"))
+    # 0.19.7: the block-wise synthesis beyond its first block. Every time case above is 20,000 symbols in one
+    # 2^18-edge block with no wander, no spur and no local PLL, so 0.19.6's second commit (the order of the
+    # tracker's warm-up) changed time-domain results and moved no value here (ninth health check). These run
+    # four full blocks and a short one: wander through a tracker; a tracker that needs two blocks to settle,
+    # delayed, on a phase interpolator; a spur through a tree with rho < 1 and a local PLL of its own spurs
+    seams = dataclasses.replace(sim, jitter_block=1 << 12)
+    local = "data/clock_profiles/bench_wu19_spll_frac_52m_6p253g.yaml"
+    cases["seam_wander_tracker"] = LinkConfig(clocking=ClockingConfig(pll_profile=prof, data_path_rj_s=200e-15,
+                                                                      data_path_wander_s=2e-12, wander_corner_hz=2e7,
+                                                                      track_bw_hz=5e7), sim=seams)
+    cases["seam_slow_tracker_pi"] = LinkConfig(clocking=ClockingConfig(pll_profile=prof, data_path_rj_s=200e-15,
+                                                                       data_path_wander_s=2e-12, wander_corner_hz=5e6,
+                                                                       track_bw_hz=2.2e7, track_delay_ui=3,
+                                                                       pi_step_ui=1.0 / 64.0), sim=seams)
+    cases["seam_spur_local_pll"] = LinkConfig(clocking=ClockingConfig(pll_profile=_spur_profile(), local_pll_profile=local,
+                                                                      local_pll_fn_hz=2e6, correlation=0.9,
+                                                                      tree_delay_ps=800.0, track_bw_hz=5e7), sim=seams)
     ts = _touchstone_case(sim)
     if ts is not None:
         cases["touchstone_per_lane"] = ts
@@ -211,6 +241,10 @@ def record_synthetic() -> dict:
         out[name] = _guarded(one)
     rng = np.random.default_rng(3)
     out["synth/rho_0.7_tree"] = _guarded(lambda: digest(ForwardedClock(cases["rho_0.7_tree"]).synthesize(1 << 14, rng, 2)))
+    for name in ("seam_wander_tracker", "seam_slow_tracker_pi", "seam_spur_local_pll"):
+        # three full blocks and a short one, two lanes; a generator of its own, so the value above stays put
+        out[f"synth/{name}"] = _guarded(lambda name=name: digest(ForwardedClock(cases[name]).synthesize(
+            3 * 4096 + 1000, np.random.default_rng(4), 2)))
     print("  synthetic links", file=sys.stderr, flush=True)
     return out
 
