@@ -10,7 +10,7 @@ ROADMAP P2 #7 做完已删。只改 `tools/`、`ci.yml` 和测试;指纹 4484 �
 
 - **没跑的推送现在会被判**。头提交信息带 `[skip ci]` 的推送 GitHub 不启动工作流,下一次推送以它的头为 base,它带来的未标记动数提交永远漏过。
   `tools/fingerprint_base.py --slug owner/name` 向 GitHub 问上一个 head 上有没有 fingerprint 的结论(成功、失败或正在跑都算;取消、超时、没跑不算),没有就沿第一父链往回找到最近一个有结论的提交,中间的提交并进本次范围;
-  分支上找到 main 为止,整条分支从与 main 的分叉点重新判。问不到 GitHub(没有 `gh`、没有权限)时打 `::warning::` 并用旧行为。fingerprint job 加了 `checks: read` 权限。
+  分支上找到 main 为止,整条分支从与 main 的分叉点重新判。GitHub 一侧是实测到的:本版头两个提交的说明里引用了这个标记,两次推送都没有启动工作流。问不到 GitHub(没有 `gh`、没有权限)时打 `::warning::` 并用旧行为。fingerprint job 加了 `checks: read` 权限。
 - **交叉合并**(main 合并了分支、分支也合并了 main,两个合并基):`git merge-base --octopus` 按提交日期挑一个,把 git 自己干净的合并判红、把丢掉一侧已标记改动的合并判绿。
   现在取全部合并基;两个时先把它们的指纹合并成一个虚拟基(git 的 recursive 策略同样做法),多于两个时每一侧都算动过、合并必须自己带标记。两种日期顺序都进了测试。
 - **标记只读第一行**:`git log --format=%s` 是第一段,标题后不空行时正文里的 `(numbers-move)` 也算;合并默认标题里的分支名(`Merge branch 'fix(numbers-move)'`、`Merge pull request #7 from o/fix(numbers-move)`)也算。

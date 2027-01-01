@@ -11,7 +11,8 @@
 - 被推翻的说法:`architecture-invariants.md` 写「那次推送自己的 push 检查仍会判」—— 带 `[skip ci]` 时根本不跑。已加更正。
 - vendor_check 收紧后在本地三个 sibling 上重跑:8 verbatim、1 adapted,与收紧前一致。指纹 4484 个值相对 main 逐位相同。
 - spec_sources#83 上游验收并关闭(登记在它的 PR #85);顺带告知没装 scikit-rf 时指纹悄悄少 132 个值,本版一并修了。
-- 没验证的:`checks: read` 权限在 Actions 里是否够用 —— 要看本分支第二次推送的 fingerprint job 日志里有没有 warning。
+- 自己踩了一次:本分支头两个提交(902810d、aba4260)的说明里**引用了** `[skip ci]` 这几个字,两次推送和 PR 都没有启动任何工作流(`actions/runs?head_sha=…` 为空)—— GitHub 一侧由此实测确认。
+  第三个提交的说明不带这几个字;它的 push 运行正好走新路径(前两个头都没有结论 → 回到 main → 整条分支重判)。
 - 下一步:接收前端带宽写进配置(ROADMAP P2 #2),要用户给带宽与噪声口径。
 
 ## 2027-01-01 · 第九次体检,A 组(feat/hc9-tests,0.19.7;指纹 +165 个值,原有不动)
