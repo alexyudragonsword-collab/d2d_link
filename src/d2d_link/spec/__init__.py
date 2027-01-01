@@ -154,6 +154,34 @@ def _raw_ber_tiers(shared: dict, ref) -> dict[str, SpecNumber]:
     return out
 
 
+CLOCK_BY_RATE = "ucie.forwarded_clock_by_rate"
+
+
+@lru_cache(maxsize=1)
+def forwarded_clock_table() -> dict[str, dict[float, float]]:
+    """The forwarded clock's frequency [GHz] per data rate [GT/s], as
+    spec_sources' ``ucie.forwarded_clock_by_rate`` reads the public
+    tutorial's slide 57 table: ``{"half": {rate: f}, "quarter": {rate: f}}``.
+    Every rate has a half-rate clock; the quarter-rate one (the entry's
+    ``quad_*`` fields) is listed at 24 and 32 GT/s only. Each number is a
+    ``ref`` into that one entry (lookup only, no copied number; 0.19.5 --
+    until then the two quarter-rate rates were written in the engine and held
+    to the entry's quote by a test)."""
+    from ..vendor.spec_sources import reader as ss
+
+    shared = ss.load_table(SURVEY_FILE)
+    out: dict[str, dict[float, float]] = {}
+    for name, axis, field in (("half", "data_rate_gtps", "clock_ghz"), ("quarter", "quad_data_rate_gtps", "quad_clock_ghz")):
+        out[name] = {float(r): float(ss.ref(f"{CLOCK_BY_RATE}#{field}@{axis}={r}", shared))
+                     for r in ss.ref(f"{CLOCK_BY_RATE}#{axis}", shared)}
+    return out
+
+
+def quarter_rate_gtps() -> tuple[float, ...]:
+    """The data rates the source lists a quarter-rate forwarded clock for."""
+    return tuple(sorted(forwarded_clock_table()["quarter"]))
+
+
 @lru_cache(maxsize=1)
 def _presets() -> dict[str, SpecNumber]:
     return load_survey(PRESETS_FILE, allowed=("model",))
@@ -258,4 +286,4 @@ def unverified() -> list[SpecNumber]:
 
 
 __all__ = ["SpecNumber", "survey", "survey_tiered", "tier_keys", "all_entries", "unverified", "load_survey", "SURVEY_FILE", "SOURCES",
-           "preset", "all_presets", "preset_values", "PRESETS_FILE"]
+           "preset", "all_presets", "preset_values", "PRESETS_FILE", "forwarded_clock_table", "quarter_rate_gtps", "CLOCK_BY_RATE"]

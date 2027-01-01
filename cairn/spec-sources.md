@@ -16,7 +16,7 @@ authoring_mode: ai_generated
 - **0.16.1(issue #2)起本库读的 16 条里 15 条是 `source: spec`**:spec_sources 对照公开原文(UCIe Consortium Hot Chips 2023 教程、UCIe 1.0 白皮书)逐条核实,
   每条带 `quote` 与 `section`(页码 / 表号)。眼宽 0.65 UI(24–32 GT/s)属实:教程 slide 61 'Channel Specification'。
   只剩 `standard.lane_repair` 是 `source: survey`(两份原文都说标准封装靠宽度降级,没写降到 x8)。表在共享库 spec_sources 的 `ucie.yaml`
-  (vendored 在 `src/d2d_link/vendor/spec_sources/data/ucie.yaml`,pin bbc0ccb,0.16.0 时 d7b4d1e;`d2d_link.spec` 用 `legacy_keys/d2d_link.yaml` 按旧键名接住)。
+  (vendored 在 `src/d2d_link/vendor/spec_sources/data/ucie.yaml`,pin 76f321f(0.19.5 起;0.16.1–0.19.4 是 bbc0ccb,0.16.0 时 d7b4d1e);`d2d_link.spec` 用 `legacy_keys/d2d_link.yaml` 按旧键名接住)。
   `grep -c "source: survey" src/d2d_link/vendor/spec_sources/data/ucie.yaml` = 1(测试断言这条命令的计数)。
 - **原始 BER 目标按 封装 × 速率 查表(0.17.0,issue #2 第 2 点)**:`ucie.raw_ber_by_rate` 给标准封装 12 GT/s 起、先进封装 16 GT/s 起 1e-15,其余 1e-27。
   垫片(`spec._raw_ber_tiers`)把它展开成 12 条 `<package>.raw_ber_target@<rate>`,每条是对那一条表的 `ref`(只查,不抄数),走原有的分档查表;
@@ -59,6 +59,12 @@ authoring_mode: ai_generated
 - **2026-11-14(0.17.0,issue #2 第 1 点)眼罩口径:保留含抖动的比法,标明比规范严**。原文的眼罩是信道合规判据(无噪、无抖的行为级 TX/RX 看信道自己的眼);
   本库的眼含时钟路径残余抖动、收端噪声与串扰。用户选保留(设计裕度口径),不另算信道眼;`report.MASK_CRITERION` 进报表 JSON(`mask_criterion`)、Markdown 的 Targets 节与 GUI 判定卡。
   后果:本库的「不过」不等于不合规 —— x5 耦合 0.643 UI(1e-15;1e-27 时 0.572)是含抖动的眼。
+- **2026-12-31(0.19.5,spec_sources#83)重新 pin 到 spec_sources@76f321f**:本库 2026-12-27 报回「slide 57 的 Phase-1 / Phase-2 是两根时钟线各自的相位」,上游重读公开教程后同意,三条请求都做了。
+  vendor 的三个文件里只有 `data/ucie.yaml` 的内容变(18 → 20 条:spec 18 / survey 1 / derived 1),原有条目的值与单位一条没动,指纹 4319 个值逐位不变。
+  `ucie.forwarded_clock` 的 note 与 quote 改写(本库测试钉住的那段 quote 原样留着);新增 `ucie.forwarded_clock_by_rate`(spec:那张表按速率读,速率 / 4 的一档在 `quad_*` 字段)
+  与 `ucie.forwarded_clock_phase_ui`(derived:两档的两根线都相隔 1 UI)。本库:`spec.forwarded_clock_table()` / `quarter_rate_gtps()` 按键读(只查,不抄数),
+  引擎里写死的 `QUARTER_RATE_GTPS = (24, 32)` 删掉;测试断言配置按方案推出的时钟频率(速率 / 2、速率 / 4)在表列的每个速率上等于表值。
+  上游在 note 里照实写了原文**没有**说的三件事:角度相对谁(「Phase-1 在眼中心」是 slide 58 时序图上读出来的)、速率 / 4 时每一相自己是不是差分、slide 57 与 58 没有互相指明(见 `cairn/forwarded-clock.md`)。
 - **2026-11-14(0.16.1,issue #2)重新 pin 到 spec_sources@bbc0ccb**:15 条 survey → spec,值与单位一条没动,指纹 3597 个值逐位不变,
   报表与示例的出处标签从 survey 变 spec;GUI 的来源 chip 改取表条目自己的标签(此前写死 survey)。issue 的四个判定点(眼罩口径、32 GT/s 原始 BER、
   发送摆幅、quarter-rate 时钟)另起提交,见 ROADMAP P1 #1。另:旧 cite 说"白皮书写 BER < 1e-27",是错的(白皮书没写这个数),spec_sources 已改。

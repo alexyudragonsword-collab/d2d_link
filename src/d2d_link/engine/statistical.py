@@ -53,7 +53,7 @@ from scipy.special import erfc, log_ndtr
 from ..channel.model import LinkResponse, link_response, noise_shaping_gain
 from ..clock.forwarded import ForwardedClock, JitterBudget
 from ..config.schema import LinkConfig
-from ..spec import all_entries, survey_tiered
+from ..spec import all_entries, quarter_rate_gtps, survey_tiered
 
 SQRT2 = math.sqrt(2.0)
 LN10 = math.log(10.0)
@@ -135,17 +135,13 @@ def off_table_targets(cfg: LinkConfig) -> dict[str, bool]:
     return {"ber": off_table_ber(cfg), "eye_height_mv": False, "eye_width_ui": off_table_rate(cfg)}
 
 
-# The data rates whose clock-frequency row lists a quarter-rate clock beside
-# the half-rate one: the tutorial's slide 57 table as ``ucie.forwarded_clock``
-# quotes it ("32 | 16, 8; 24 | 12, 6", one frequency for every other rate).
-# The entry's value is text, so the two rates are written here and
-# ``tests/test_verdicts.py`` holds them to the quote.
-QUARTER_RATE_GTPS = (24.0, 32.0)
-
-
 def off_table_qdr(cfg: LinkConfig) -> bool:
-    """A quarter-rate clock at a data rate the source does not list one for."""
-    return cfg.clocking.scheme == "forwarded_qdr" and float(cfg.data_rate_gtps) not in QUARTER_RATE_GTPS
+    """A quarter-rate clock at a data rate the source does not list one for:
+    the tutorial's slide 57 table has a quarter-rate row at 24 and 32 GT/s
+    only. The rates are read by key (``spec.quarter_rate_gtps``, from
+    ``ucie.forwarded_clock_by_rate``; 0.19.2-0.19.4 wrote the two here, the
+    shared entry then being text only)."""
+    return cfg.clocking.scheme == "forwarded_qdr" and float(cfg.data_rate_gtps) not in quarter_rate_gtps()
 
 
 def _warn_off_table_rate(cfg: LinkConfig) -> None:
@@ -159,7 +155,7 @@ def _warn_off_table_rate(cfg: LinkConfig) -> None:
     parts = []
     if off_table_qdr(cfg):
         parts.append(f"clocking.scheme forwarded_qdr at {rate:g} GT/s: the public UCIe text lists the quarter-rate clock "
-                     f"at {' and '.join(f'{r:g}' for r in QUARTER_RATE_GTPS)} GT/s only (ucie.forwarded_clock, tutorial "
+                     f"at {' and '.join(f'{r:g}' for r in quarter_rate_gtps())} GT/s only (ucie.forwarded_clock_by_rate, tutorial "
                      f"slide 57); the model runs it at any rate")
     if off_table_rate(cfg):
         key = survey_tiered("rx_eye_width_ui", pkg, rate).key

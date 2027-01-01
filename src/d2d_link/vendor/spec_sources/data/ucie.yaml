@@ -1,4 +1,4 @@
-# Vendored from spec_sources@bbc0ccb49de4e0071e0bc21ea6bbe73fd92e1428: src/spec_sources/data/ucie.yaml
+# Vendored from spec_sources@76f321f28335d7fdd09dca5894cb71766891c83d: src/spec_sources/data/ucie.yaml
 # Adapted-copy policy: see src/d2d_link/vendor/__init__.py
 # ucie —— UCIe（Universal Chiplet Interconnect Express）规范的数：速率、BER、眼罩、摆幅、两种封装的 bump / reach / 宽度 / 修复。
 #
@@ -16,6 +16,8 @@
 # 里程碑 2 第 3 批（2026-11-14）：16 条里 15 条对上联盟公开的 Hot Chips 2023 教程与 2022 白皮书，改为 spec（值不变，
 # tests/test_extraction.py::VERIFIED），并新增 ucie.raw_ber_by_rate、ucie.advanced.spare_lanes_per_32 两条。UCIe 规范本身的
 # 许可协议禁止把规范输入 AI 系统，本库不读规范。改过的条目 note 写明库名，不再用"本库"指 d2d_link。
+# #83（2026-12-30，d2d_link 报回）：ucie.forwarded_clock 的 note 写明 Phase-1 / Phase-2 是两根时钟线各自的相位，quote 补上
+# slide 57 表的后三列；新增 ucie.forwarded_clock_by_rate（那张表按速率读）与 ucie.forwarded_clock_phase_ui（角度折成 UI）。
 # 前缀：ucie.*。
 
 entries:
@@ -35,9 +37,25 @@ entries:
     unit: text
     source: spec
     cite: "UCIe Consortium, Hot Chips 2023 UCIe tutorial, 'Electrical, Form-Factor, and Compliance'（slides 52–81，'Property of Universal Chiplet Interconnect Express (UCIe) 2023'），hc2023.hotchips.org/assets/program/tutorials/ucie/Electrical%20Form%20Factor%20and%20Compliance.pdf；2026-11-14 读原文；D. Das Sharma, 'Universal Chiplet Interconnect Express (UCIe): Building an open chiplet ecosystem', UCIe Consortium white paper, 2022-02（UCIe 1.0），www.uciexpress.org/_files/ugd/0c1418_c5970a68ab214ffc97fab16d11581449.pdf；2026-11-14 读原文"
-    section: "教程 slide 54 'PHY Architecture'、slide 57 'PHY Clocking Architecture'（数据率与时钟频率表）；白皮书 'UCIe supports different data rates...' 一段"
-    quote: "Differential Forwarded Clock, Single-Ended Data. [...] Supports 2-way and 4-way interleaving TRX [...] slide 57 table, Data rate (GT/s) | Clock freq. (fCK) (GHz): 32 | 16, 8; 24 | 12, 6; 16 | 8; 12 | 6; 8 | 4; 4 | 2 [...] a differential forwarded clock per direction"
-    note: "差分前向时钟，每方向一条，数据单端。时钟频率 = 速率 / 2（2 路交织，相位 90° / 270°）在每个速率都列了；24 / 32 GT/s 另有速率 / 4 的一档（6 / 8 GHz，4 路交织，相位 45° / 135°），本条的值只说了前一种。d2d_link 的 ClockingConfig.scheme = forwarded_ddr 依此。规范本身的许可协议禁止把规范输入 AI 系统，spec_sources 不读规范，读的是联盟公开的教程与白皮书。"
+    section: "教程 slide 54 'PHY Architecture'、slide 57 'PHY Clocking Architecture'（数据率与时钟频率表、框图）、slide 58 'Dynamic Clock Gating'（时序图的波形名）；白皮书 'UCIe supports different data rates...' 一段"
+    quote: "Differential Forwarded Clock, Single-Ended Data. [...] Supports 2-way and 4-way interleaving TRX [...] slide 57 table, Data rate (GT/s) | Clock freq. (fCK) (GHz): 32 | 16, 8; 24 | 12, 6; 16 | 8; 12 | 6; 8 | 4; 4 | 2 [...] slide 57 table, Data rate (GT/s) | Clock freq. (fCK) (GHz) | Phase -1 | Phase-2 | De-skew (Req/Opt): 32 | 16 | 90 | 270 | Required; 32 | 8 | 45 | 135 | Required; 24 | 12 | 90 | 270 | Required; 24 | 6 | 45 | 135 | Required; 16 | 8 | 90 | 270 | Required; 12 | 6 | 90 | 270 | Required; 8 | 4 | 90 | 270 | Optional; 4 | 2 | 90 | 270 | Optional [...] slide 57 block diagram, labels on the clock path: TXCK, Phase-1, Phase-2, RXCK, Phase Gen, 2/4 Phases [...] Quad Clock Phase -1 [...] Quad Clock Phase - 2 [...] a differential forwarded clock per direction"
+    note: "差分前向时钟，每方向一条，数据单端。时钟频率 = 速率 / 2 在每个速率都列了；24 / 32 GT/s 另有速率 / 4 的一档（6 / 8 GHz），本条的值只说了前一种。**Phase-1 / Phase-2 是两根前向时钟线各自的相位，不是一根时钟上的两个采样相位**：slide 57 的表有 Phase -1、Phase-2 两列，同一页框图里 TXCK 到 RXCK 之间画着两根线，分别标 Phase-1、Phase-2，RXCK 后面才是 Phase Gen 与采样器的 2/4 Phases；slide 58 的时序图把速率 / 4 的两根画成两条波形，名字是 Quad Clock Phase -1 与 Quad Clock Phase - 2。速率 / 2 时两根是 90° / 270°，相差 180°，即互补的一对（slide 54 说的差分时钟）；速率 / 4 时是 45° / 135°，相差 90°，是正交的一对。角度按时钟周期折成 UI，两种情况都是 0.5 UI 与 1.5 UI（ucie.forwarded_clock_phase_ui），所以速率 / 4 时两根线的上升、下降沿轮流，每个 UI 仍有一个沿。原文没有写的：角度相对谁（slide 58 的时序图上时钟沿画在数据 UI 的中间，这是读图）；速率 / 4 时每一相自己是不是差分；slide 57 与 58 也没有互相指明，'Quad Clock 就是 45° / 135° 那一档'是按周期 4 UI、两相差 90° 对上的。按速率读时钟频率与相位用 ucie.forwarded_clock_by_rate。2026-12-30 之前的 note 只写'相位 45° / 135°'，没说是谁的相位，d2d_link 曾据此把速率 / 4 建成一根时钟（它在本库 #83 报回）。d2d_link 的 ClockingConfig.scheme = forwarded_ddr 依此。规范本身的许可协议禁止把规范输入 AI 系统，spec_sources 不读规范，读的是联盟公开的教程与白皮书。"
+
+  ucie.forwarded_clock_by_rate:
+    value: {data_rate_gtps: [4, 8, 12, 16, 24, 32], clock_ghz: [2, 4, 6, 8, 12, 16], phase_1_deg: 90, phase_2_deg: 270, deskew: [Optional, Optional, Required, Required, Required, Required], quad_data_rate_gtps: [24, 32], quad_clock_ghz: [6, 8], quad_phase_1_deg: 45, quad_phase_2_deg: 135, quad_deskew: [Required, Required]}
+    unit: "GT/s, GHz, deg, deg, text, GT/s, GHz, deg, deg, text"
+    source: spec
+    cite: "UCIe Consortium, Hot Chips 2023 UCIe tutorial, 'Electrical, Form-Factor, and Compliance'（slides 52–81，'Property of Universal Chiplet Interconnect Express (UCIe) 2023'），hc2023.hotchips.org/assets/program/tutorials/ucie/Electrical%20Form%20Factor%20and%20Compliance.pdf；2026-11-14 读原文，2026-12-30 重读 slide 57、58"
+    section: "教程 slide 57 'PHY Clocking Architecture' 的表（图片，逐格转录）；slide 58 'Dynamic Clock Gating' 的波形名"
+    quote: "slide 57 table, Data rate (GT/s) | Clock freq. (fCK) (GHz) | Phase -1 | Phase-2 | De-skew (Req/Opt): 32 | 16 | 90 | 270 | Required; 32 | 8 | 45 | 135 | Required; 24 | 12 | 90 | 270 | Required; 24 | 6 | 45 | 135 | Required; 16 | 8 | 90 | 270 | Required; 12 | 6 | 90 | 270 | Required; 8 | 4 | 90 | 270 | Optional; 4 | 2 | 90 | 270 | Optional [...] Quad Clock Phase -1 [...] Quad Clock Phase - 2"
+    note: "slide 57 那张表按速率读：每个速率都有时钟频率 = 速率 / 2 的一行（两根线的相位 90° / 270°）；只有 24 与 32 GT/s 另有速率 / 4 的一行（6 / 8 GHz，45° / 135°），放在 quad_* 字段里（名字取自 slide 58 的 Quad Clock；两张 slide 没有互相指明，是按周期 4 UI、两相差 90° 对上的）。读法如 ref('ucie.forwarded_clock_by_rate#clock_ghz@data_rate_gtps=16')、ref('ucie.forwarded_clock_by_rate#quad_clock_ghz@quad_data_rate_gtps=32')；哪些速率有速率 / 4 的一档就是 quad_data_rate_gtps 这个表。deskew 是表的最后一列 De-skew (Req/Opt)：12 GT/s 及以上 Required，4 / 8 GT/s Optional；24、32 GT/s 的两行都是 Required。表在原文里是一张图片，文字层里没有，quote 是逐格转录；表头的 Phase -1 中间有空格，照录。Phase-1 / Phase-2 是两根时钟线各自的相位，见 ucie.forwarded_clock 的 note。规范本身的许可协议禁止把规范输入 AI 系统，spec_sources 不读规范，读的是联盟公开的教程与白皮书。"
+
+  ucie.forwarded_clock_phase_ui:
+    value: {clock: [clock, quad_clock], period_ui: [2.0, 4.0], phase_1_ui: [0.5, 0.5], phase_2_ui: [1.5, 1.5], phase_2_minus_phase_1_deg: [180.0, 90.0], phase_2_minus_phase_1_ui: [1.0, 1.0]}
+    unit: "text, UI, UI, UI, deg, UI"
+    source: derived
+    cite: "由 ucie.forwarded_clock_by_rate 推出：period_ui = data_rate_gtps / clock_ghz（quad 一档用 quad_data_rate_gtps / quad_clock_ghz），phase_ui = phase_deg / 360 * period_ui"
+    note: "把两根时钟线的相位从角度折成 UI。时钟周期：速率 / 2 那一档在六个速率上都是 2 UI，速率 / 4 那一档（24 / 32 GT/s）都是 4 UI。90° × 2 UI / 360° = 0.5 UI，270° → 1.5 UI；45° × 4 UI / 360° = 0.5 UI，135° → 1.5 UI：**两档的 Phase-1 都是 0.5 UI，Phase-2 都是 1.5 UI，两根线相隔 1 UI**。速率 / 2 时 1 UI 是半个周期，两根线互补，沿重合，每个 UI 一个沿；速率 / 4 时 1 UI 是四分之一周期，两根线正交，四个沿（Phase-1 上升、Phase-2 上升、Phase-1 下降、Phase-2 下降）各隔 1 UI，也是每个 UI 一个沿。这只是角度按周期的折算；角度相对谁原文没有写（slide 58 的时序图上时钟沿画在数据 UI 的中间，是读图）。"
 
   ucie.raw_ber_target:
     value: 1.0e-27
