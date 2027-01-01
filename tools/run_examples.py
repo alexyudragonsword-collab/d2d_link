@@ -101,7 +101,7 @@ def _one(p: Path, cap: int, timeout: float, env: dict, save: Path | None):
 
 
 def run(paths: list[Path], cap: int, timeout: float, jobs: int = 1,
-        save: Path | None = None) -> int:
+        save: Path | None = None, fail_on_skip: bool = False) -> int:
     env = dict(os.environ, MPLBACKEND="Agg",
                PYTHONPATH=os.pathsep.join(filter(None, [str(REPO / "src"),
                                                         os.environ.get("PYTHONPATH")])))
@@ -111,18 +111,23 @@ def run(paths: list[Path], cap: int, timeout: float, jobs: int = 1,
     env["D2D_LINK_SMOKE"] = "1" if cap > 0 else "0"
     if save is not None:
         save.mkdir(parents=True, exist_ok=True)
-    failed = []
+    failed, skipped = [], []
     with ThreadPoolExecutor(max_workers=max(jobs, 1)) as pool:
         # results come back in the examples' order whatever finishes first
         results = pool.map(lambda p: _one(p, cap, timeout, env, save), paths)
         for p, (code, err, dt) in zip(paths, results):
-            _report(p, code, err, dt, failed)
-    print(f"\n{len(paths) - len(failed)} of {len(paths)} examples ran"
+            _report(p, code, err, dt, failed, skipped)
+    # a skipped example did not run: two examples without their backend used to read "2 of 2 examples ran",
+    # exit 0 (ninth health check). Where every backend is installed (CI) a skip is a broken install
+    print(f"\n{len(paths) - len(failed) - len(skipped)} of {len(paths)} examples ran"
+          + (f"; skipped: {', '.join(skipped)}" if skipped else "")
           + (f"; failed: {', '.join(failed)}" if failed else ""))
-    return 1 if failed else 0
+    if skipped and fail_on_skip:
+        print("--fail-on-skip: an optional backend is missing where all of them should be installed", file=sys.stderr)
+    return 1 if failed or (skipped and fail_on_skip) else 0
 
 
-def _report(p: Path, code: int, err: str, dt: float, failed: list) -> None:
+def _report(p: Path, code: int, err: str, dt: float, failed: list, skipped: list) -> None:
     """One line per example; the tail of stderr for a failure."""
     if code == 0:
         print(f"ok    {p.name:<32} {dt:6.1f} s", flush=True)
@@ -131,6 +136,7 @@ def _report(p: Path, code: int, err: str, dt: float, failed: list) -> None:
     if opt is not None:
         print(f"skip  {p.name:<32} {dt:6.1f} s  (optional backend '{opt}' not installed)",
               flush=True)
+        skipped.append(p.name)
         return
     failed.append(p.name)
     print(f"FAIL  {p.name:<32} {dt:6.1f} s", flush=True)
@@ -146,6 +152,8 @@ def main(argv=None) -> int:
     ap.add_argument("--jobs", type=int, default=1, help="examples run at once")
     ap.add_argument("--save", type=Path, default=None,
                     help="directory to keep each example's stdout in (<name>.txt)")
+    ap.add_argument("--fail-on-skip", action="store_true",
+                    help="exit 1 when an example is skipped for a missing optional backend (CI installs them all)")
     a = ap.parse_args(argv)
     paths = sorted(EXAMPLES.glob("[0-9][0-9]_*.py"))
     if a.only:
@@ -154,7 +162,7 @@ def main(argv=None) -> int:
         # "--smoke 99" ran nothing and exited 0 (eighth health check)
         print(f"no example matches {' '.join(a.only) or '[0-9][0-9]_*.py'} in {EXAMPLES}", file=sys.stderr)
         return 2
-    return run(paths, a.cap if a.smoke else 0, a.timeout, a.jobs, a.save)
+    return run(paths, a.cap if a.smoke else 0, a.timeout, a.jobs, a.save, a.fail_on_skip)
 
 
 if __name__ == "__main__":

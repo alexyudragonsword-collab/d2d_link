@@ -146,8 +146,11 @@ def test_off_table_rate_warns_once_with_lane_workers():
     parent did, so each forked worker warned on its own -- 28 GT/s on 3
     lanes with 3 workers printed the off-table warning 4 times. The parent
     resolves them first now."""
+    import os
     import subprocess
     import sys
+
+    from conftest import REPO
 
     code = ("import dataclasses\n"
             "from d2d_link.config import ClockingConfig, LaneConfig, LinkConfig, SimConfig, with_data_rate\n"
@@ -156,8 +159,13 @@ def test_off_table_rate_warns_once_with_lane_workers():
             "                                sim=SimConfig(stat_phase_points=16, workers=3)), 28)\n"
             "r = run_link(cfg)\n"
             "print(len({s.skew_residual_ui for s in r.stat}))\n")
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600)
+    # the child imports this checkout's source: without PYTHONPATH it read the installed package, and with
+    # another checkout installed the test passed whatever this one did (ninth health check)
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [str(REPO / "src"), os.environ.get("PYTHONPATH")])))
+    code = "import d2d_link, sys\nprint(d2d_link.__file__, file=sys.stderr)\n" + code
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=600, env=env)
     assert out.returncode == 0, out.stderr
+    assert out.stderr.splitlines()[0].startswith(str(REPO / "src")), out.stderr
     assert int(out.stdout) > 1                                   # distinct lanes: the workers really ran
     assert out.stderr.count("UserWarning") == 1, out.stderr
 

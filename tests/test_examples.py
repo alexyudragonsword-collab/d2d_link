@@ -40,7 +40,7 @@ def test_only_a_missing_optional_package_is_a_skip():
     assert mod._missing_optional("ModuleNotFoundError: No module named 'scipy'") is None
 
 
-def test_smoke_flag_reaches_the_examples(tmp_path, monkeypatch):
+def test_smoke_flag_reaches_the_examples(tmp_path, monkeypatch, capsys):
     """--smoke sets D2D_LINK_SMOKE=1 for the child (examples 08 / 13 / 14 read
     it through _common.SMOKE and run a subset); a full-size run sets 0
     (0.14.8; sixth health check: untested)."""
@@ -54,6 +54,11 @@ def test_smoke_flag_reaches_the_examples(tmp_path, monkeypatch):
     mod.run([REPO / "examples" / "00_single_lane_eye.py"], 20_000, 10.0)
     mod.run([REPO / "examples" / "00_single_lane_eye.py"], 0, 10.0)
     assert seen == ["1", "0"]
+    # a skipped example did not run (ninth health check: two skips read "2 of 2 examples ran", exit 0)
+    monkeypatch.setattr(mod, "_one", lambda p, cap, timeout, env, save: (1, "ModuleNotFoundError: No module named 'skrf'", 0.0))
+    two = [REPO / "examples" / "00_single_lane_eye.py", REPO / "examples" / "01_tracking_bandwidth_sweep.py"]
+    assert mod.run(two, 0, 10.0) == 0 and mod.run(two, 0, 10.0, fail_on_skip=True) == 1
+    assert "0 of 2 examples ran; skipped: 00_single_lane_eye.py, 01_tracking_bandwidth_sweep.py" in capsys.readouterr().out
     import subprocess
     import sys
 
