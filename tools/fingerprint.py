@@ -124,6 +124,12 @@ def record_configs() -> dict:
     return out
 
 
+# cases left out of this recording because an optional backend is missing. Without scikit-rf the Touchstone
+# case returned None and nothing said so: 4187 values instead of 4319, "bit-identical" on both sides
+# (spec_sources' acceptance of our re-pin, 2027-01-01)
+SKIPPED: list[str] = []
+
+
 def _touchstone_case(sim):
     """A 3-lane single-ended file (written to a temporary directory) whose
     lanes differ in loss and couple at -20 dB, read lane by lane by a
@@ -227,6 +233,8 @@ def record_synthetic() -> dict:
     ts = _touchstone_case(sim)
     if ts is not None:
         cases["touchstone_per_lane"] = ts
+    else:
+        SKIPPED.append("synthetic / touchstone_per_lane (scikit-rf is not installed)")
     out = {}
     for name, cfg in cases.items():
         def one(cfg=cfg):
@@ -290,6 +298,8 @@ def main(argv=None) -> int:
     rec = sub.add_parser("record", help="run the engines and write the fingerprint")
     rec.add_argument("out", type=Path)
     rec.add_argument("--no-synthetic", action="store_true", help="bundled configs only")
+    rec.add_argument("--fail-on-skip", action="store_true",
+                     help="exit 1 when a case is left out for a missing optional backend (CI installs them all)")
     cmp_ = sub.add_parser("compare", help="diff two fingerprints; exit 1 on any difference")
     cmp_.add_argument("a", type=Path)
     cmp_.add_argument("b", type=Path)
@@ -306,7 +316,9 @@ def main(argv=None) -> int:
         print(f"recorded {n} values to {args.out} in {time.time() - t0:.0f} s")
         for line in raised(fp):
             print(f"  raised: {line}")
-        return 0
+        for line in SKIPPED:
+            print(f"  skipped: {line} -- this recording holds fewer values than one made where it is installed")
+        return 1 if SKIPPED and args.fail_on_skip else 0
 
     a = json.loads(args.a.read_text())
     b = json.loads(args.b.read_text())

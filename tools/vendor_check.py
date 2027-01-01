@@ -71,9 +71,44 @@ HEADER = re.compile(
 DEFAULT_SIBLING_ROOT = "/home/user"
 
 
+_IMPORT = re.compile(
+    r"^\s*(from\s+[\w.]+\s+import\s+(\(?[\w\s,*]+\)?)|import\s+[\w.]+(\s+as\s+\w+)?(\s*,\s*[\w.]+(\s+as\s+\w+)?)*)\s*(#.*)?$")
+
+
 def _is_import(line: str) -> bool:
-    s = line.strip()
-    return s.startswith("from ") or s.startswith("import ")
+    """A line that is an import statement and nothing else. ``startswith
+    ("import ")`` also took ``import os; os.environ['X'] = '1'`` for a
+    re-homed import, and the file stayed "adapted" (ninth health check)."""
+    return bool(_IMPORT.match(line))
+
+
+def unchecked(vendor: Path) -> list[tuple[str, str]]:
+    """Files under ``vendor`` that no pin answers for, as (path, why): a
+    file that is neither ``.py`` nor ``.yaml`` (only those are compared),
+    and a package ``__init__.py`` holding more than a docstring, imports
+    and ``__all__`` (these are this repository's own and are not compared
+    with any upstream -- code there ran unchecked; ninth health check)."""
+    import ast
+
+    out = []
+    for f in sorted(p for p in vendor.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        rel = str(f.relative_to(vendor))
+        if f.suffix not in (".py", ".yaml"):
+            out.append((rel, "not a .py or .yaml file: nothing compares it with an upstream"))
+        elif f.name == "__init__.py":
+            try:
+                body = ast.parse(f.read_text(encoding="utf-8")).body
+            except SyntaxError as exc:
+                out.append((rel, f"does not parse: {exc.msg}"))
+                continue
+            for node in body:
+                doc = isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+                names = isinstance(node, ast.Assign) and all(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets)
+                if not (doc or names or isinstance(node, (ast.Import, ast.ImportFrom))):
+                    out.append((rel, f"line {node.lineno}: a package __init__ may hold a docstring, imports and "
+                                     "__all__ only (it is compared with no upstream)"))
+                    break
+    return out
 
 
 def _body_sha(body: str) -> str:
@@ -233,6 +268,9 @@ def check(siblings: Siblings, manifest: dict) -> list[FileResult]:
             else:  # local logic change — must be declared + hash-pinned
                 status, detail = _extracted_or_extended(rel, body, entry, "extended")
         results.append(FileResult(rel, repo, sha, upath, status, detail, stale))
+
+    for rel, why in unchecked(VENDOR):
+        results.append(FileResult(rel, "?", "?", "?", "DRIFT", why))
 
     # manifest entries with no corresponding file = stale manifest
     for rel in declared:
