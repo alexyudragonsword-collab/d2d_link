@@ -18,12 +18,15 @@ R = dataclasses.replace
 # worst-lane eye width [UI], margin and verdict on the bundled configs at the
 # table's targets (32 GT/s: 1e-15, 0.65 UI); README / ROADMAP P1 #1 / example 13.
 # The 16-point grid finds the same edges (regula falsi) within 2e-4 UI.
+# Since 0.20.0 the configs carry a 32 GHz front-end pole (2 f_N, a model
+# estimate); with the flat front end of every earlier version these were
+# 0.7835 / 0.7637 / 0.7437 / 0.7766 / 0.6432 UI with the same five verdicts.
 VERDICTS = {
-    "standard_32g_x1": (True, 0.7835, 0.2053),
-    "standard_32g_x16_module": (True, 0.7637, 0.1749),
-    "standard_32g_x16_repair": (True, 0.7437, 0.1442),
-    "advanced_32g_x64_spare": (True, 0.7766, 0.1948),
-    "standard_32g_x5_coupled": (False, 0.6432, -0.0105),
+    "standard_32g_x1": (True, 0.7534, 0.1591),
+    "standard_32g_x16_module": (True, 0.7391, 0.1371),
+    "standard_32g_x16_repair": (True, 0.7206, 0.1086),
+    "advanced_32g_x64_spare": (True, 0.7681, 0.1817),
+    "standard_32g_x5_coupled": (False, 0.5933, -0.0872),
 }
 
 
@@ -44,8 +47,9 @@ def test_bundled_verdicts(name):
 
 
 def test_x1_front_end_flip_bandwidth():
-    """ROADMAP P2 #2: a first-order receive front end flips x1 between 13.61
-    and 13.84 GHz at 1e-15 (0.17.0 rescan); nothing computed it before."""
+    """A first-order receive front end flips x1 between 13.61 and 13.84 GHz
+    at 1e-15 (0.17.0 rescan; cairn/receiver.md): the bundled 32 GHz pole
+    (0.20.0) sits at more than twice that. Nothing computed it before."""
     x1 = load_config(REPO / "configs" / "standard_32g_x1.yaml")
     lo = run_statistical(R(x1, rx=R(x1.rx, bw_hz=13.5e9)))
     hi = run_statistical(R(x1, rx=R(x1.rx, bw_hz=14.0e9)))

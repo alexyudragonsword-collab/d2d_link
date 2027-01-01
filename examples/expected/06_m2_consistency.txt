@@ -1,13 +1,13 @@
-local PLL, coloured clock noise: noise 0.10 mV, jitter 3845 fs, phase -0.0156 UI
-  statistical 2.544e-05 [~s]   time 3.025e-05 (121 errors in 113 bursts / 4.0e+06, 95% 2.5e-05..3.6e-05) [~s]   ratio 1.19 -> within 0.5-2x
-quantised, delayed tracker: noise 37.26 mV, jitter 2082 fs + PI step 0.03125 UI, phase -0.0156 UI
-  statistical 1.000e-05 [~s]   time 9.000e-06 (36 errors in 35 bursts / 4.0e+06, 95% 6.1e-06..1.3e-05) [~s]   ratio 0.90 -> within 0.5-2x
-path wander through the tracker: noise 37.19 mV, jitter 2225 fs, phase -0.0156 UI
-  statistical 1.000e-05 [~s]   time 7.750e-06 (31 errors in 31 bursts / 4.0e+06, 95% 5.0e-06..1.1e-05) [~s]   ratio 0.78 -> within 0.5-2x
-crosstalk, x3 module at -14 dB, middle lane (2 aggressors, 1.9 mV RMS crosstalk): noise 40.0 mV
-  statistical 1.424e-05   time 1.300e-05 (26 errors in 26 bursts / 2.0e+06) [~s]   ratio 0.91 -> within 0.5-2x; edge lanes 1.06 / 0.94
-advanced package, CTLE, 0.06 UI DCD: noise 45.73 mV, jitter 1387 fs, phase -0.0109 UI
-  statistical 1.000e-05 [~s]   time 7.750e-06 (31 errors in 31 bursts / 4.0e+06, 95% 5.0e-06..1.1e-05) [~s]   ratio 0.78 -> within 0.5-2x
+local PLL, coloured clock noise: noise 0.10 mV, jitter 3845 fs, phase +0.0000 UI
+  statistical 2.683e-05 [~s]   time 3.200e-05 (128 errors in 113 bursts / 4.0e+06, 95% 2.6e-05..3.8e-05) [~s]   ratio 1.19 -> within 0.5-2x
+quantised, delayed tracker: noise 35.23 mV, jitter 2082 fs + PI step 0.03125 UI, phase +0.0000 UI
+  statistical 1.000e-05 [~s]   time 7.750e-06 (31 errors in 30 bursts / 4.0e+06, 95% 5.0e-06..1.1e-05) [~s]   ratio 0.78 -> within 0.5-2x
+path wander through the tracker: noise 35.07 mV, jitter 2225 fs, phase +0.0000 UI
+  statistical 1.000e-05 [~s]   time 9.250e-06 (37 errors in 37 bursts / 4.0e+06, 95% 6.3e-06..1.3e-05) [~s]   ratio 0.92 -> within 0.5-2x
+crosstalk, x3 module at -14 dB, middle lane (2 aggressors, 5.9 mV RMS crosstalk): noise 40.0 mV
+  statistical 4.531e-05   time 4.000e-05 (80 errors in 80 bursts / 2.0e+06) [~s]   ratio 0.88 -> within 0.5-2x; edge lanes 0.94 / 0.99
+advanced package, CTLE, 0.06 UI DCD: noise 44.93 mV, jitter 1387 fs, phase +0.0083 UI
+  statistical 1.000e-05 [~s]   time 8.750e-06 (35 errors in 35 bursts / 4.0e+06, 95% 5.9e-06..1.2e-05) [~s]   ratio 0.88 -> within 0.5-2x
 
 5 points, ratios 0.78..1.19 -- all within 0.5-2x
 wrote examples/output/06_m2_consistency.png

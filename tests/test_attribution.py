@@ -46,18 +46,27 @@ def test_x1_sensitivity_numbers_the_docs_quote():
     from d2d_link.config import load_config
     from d2d_link.report import sensitivity
 
-    s = sensitivity(load_config(REPO / "configs" / "standard_32g_x1.yaml"))
-    assert s["nominal"]["passes"] and s["nominal"]["margin"] == pytest.approx(0.2053, abs=5e-4)
+    x1 = load_config(REPO / "configs" / "standard_32g_x1.yaml")
+    s = sensitivity(x1)
+    assert s["nominal"]["passes"] and s["nominal"]["margin"] == pytest.approx(0.1591, abs=5e-4)
     assert not any(r["flips"] for r in s["rows"])
     rows = {r["label"]: r for r in s["rows"]}
-    assert rows["target.eye_width_ui"]["high"]["margin"] == pytest.approx(0.119, abs=1e-3)
-    assert rows["pll_shift_db"]["high"]["margin"] == pytest.approx(0.161, abs=1e-3)
-    # the flat front end is a knob too (0.15.2): one design side, a 2 f_N pole, the other side the nominal itself
-    fe = rows["rx_bw_hz (flat)"]
-    assert fe["low"]["value"] == 32e9 and fe["low"]["margin"] == pytest.approx(0.159, abs=1e-3) and fe["low"]["passes"]
-    assert fe["high"]["margin"] == s["nominal"]["margin"] and fe["source"] == "model"
+    assert rows["target.eye_width_ui"]["high"]["margin"] == pytest.approx(0.076, abs=1e-3)
+    assert rows["pll_shift_db"]["high"]["margin"] == pytest.approx(0.117, abs=1e-3)
+    # the front end is an estimate the bundled configs now state (0.20.0: 2 f_N = 32 GHz, +-20 %)
+    fe = rows["rx_bw_hz"]
+    assert fe["source"] == "model" and fe["low"]["value"] == pytest.approx(25.6e9) and fe["high"]["value"] == pytest.approx(38.4e9)
+    assert fe["low"]["margin"] == pytest.approx(0.138, abs=1e-3) and fe["high"]["margin"] == pytest.approx(0.171, abs=1e-3)
     sides = sorted(r[k]["margin"] for r in s["rows"] for k in ("low", "high"))
     assert sides[0] == rows["target.eye_width_ui"]["high"]["margin"]          # the nearest side is the target's
+    # a config that states another bandwidth is making its own claim, and one that states none gets the
+    # flat idealisation's row (0.15.2): one design side, the 2 f_N pole -- which is the bundled nominal
+    from d2d_link.report import sensitivity_knobs
+
+    own = {k["label"]: k for k in sensitivity_knobs(dataclasses.replace(x1, rx=dataclasses.replace(x1.rx, bw_hz=24e9)))}
+    assert own["rx_bw_hz"]["source"] == "config"
+    flat = {k["label"]: k for k in sensitivity_knobs(dataclasses.replace(x1, rx=dataclasses.replace(x1.rx, bw_hz=None)))}
+    assert flat["rx_bw_hz (flat)"]["source"] == "model" and flat["rx_bw_hz (flat)"]["sides"]["low"] == 32e9
 
 
 def test_jitter_off_clears_the_quarter_rate_skew():

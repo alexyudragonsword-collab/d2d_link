@@ -5,8 +5,10 @@ Every version before phase 7 gave the receiver an infinitely fast front end
 and put its noise straight on the sampler: the clock tree had a bandwidth
 (``clocking.tree_bw_hz``, on the clock's phase), the data edges did not.
 Phase 7 adds ``rx.bw_hz`` (a first-order pole on the data path, flat when
-unset -- the bundled configs still leave it unset: no spec number exists for
-it, and it is the design's to give) and ``rx.noise_at``:
+unset -- no spec number exists for it, and it is the design's to give; since
+0.20.0 the bundled configs state 32 GHz, twice the Nyquist frequency, a
+``source: model`` estimate, with the noise left at the sampler) and
+``rx.noise_at``:
 
 - ``sampler`` -- ``noise_rms_v`` is the RMS at the decision point, whatever
   the front end does (the earlier convention, still the default);
@@ -74,7 +76,8 @@ for bw in (None, 48e9, 32e9, 24e9, 16e9):
         right = f"{1e3 * b.sigma_noise_v:5.2f} mV  {1e3 * b.eye_height_v:6.1f} mV / {b.eye_width_ui:.3f} UI"
     sweep[label] = (a, b)
     print(f"{label:>14s} {1e3 * a.main_cursor_v:10.1f} {1e3 * a.eye_height_v:14.1f} mV / {a.eye_width_ui:.3f} UI {right:>38s}")
-print("  the flat front end is the idealisation of every earlier version; the bundled configs keep it until a design gives a number\n")
+print(f"  the flat front end is the idealisation of every version before 0.20.0; the bundled configs now carry {x1.rx.bw_hz / 1e9:g} GHz "
+      "(2 f_N, a model estimate) with the noise at the sampler\n")
 
 # ------------------------------------------------------------- 2. CTLE cost
 reach = dataclasses.replace(x1, channel=dataclasses.replace(x1.channel, length_mm=35.0))
@@ -97,7 +100,7 @@ print(f"  best peaking: {best_s[0]:g} dB with the noise at the sampler, {best_i[
 # -------------------------------------------------------------- 3. training
 print("training centres the eye at its own BER:")
 print(f"{'link':>22s} {'training BER':>13s} {'centre [UI]':>12s} {'offset [UI]':>12s} {'eye [UI]':>9s} {'eye [mV]':>9s}")
-ideal = sweep["flat"][0]
+ideal = run_statistical(x1)         # the bundled link itself (until 0.20.0 it was the sweep's flat row: the same thing then)
 for tb in (None, 1e-3, 1e-6, 1e-9):
     r = ideal if tb is None else run_statistical(with_rx(x1, training_ber=tb))
     print(f"{'x1':>22s} {('target ' + f'{r.target_ber:.0e}') if tb is None else f'{tb:.0e}':>13s} {r.phase_ui:+12.5f} "
