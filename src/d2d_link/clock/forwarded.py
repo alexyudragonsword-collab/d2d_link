@@ -549,11 +549,15 @@ class ForwardedClock:
                 noise = data - clk
                 delta = noise[:n] if spur is None else noise[:n] + spur
                 if a > 0.0:
-                    z, left = np.zeros(order), warm
-                    while left > 0:        # the block's own tail, wrapped: the noise is periodic over n_fft
-                        seg = min(left, n_fft)
-                        _, z = lfilter(b_coef, a_coef, noise[n_fft - seg:], zi=z)
-                        left -= seg
+                    # the last ``warm`` edges of the block's periodic extension, in order: a partial
+                    # tail first, then whole periods (whole periods first and the tail last is not
+                    # continuous where they join -- the first draft of 0.19.6 did that, and a tracker
+                    # needing 1.02 blocks entered at 0.74 of the variance)
+                    z = np.zeros(order)
+                    if warm % n_fft:
+                        _, z = lfilter(b_coef, a_coef, noise[n_fft - warm % n_fft:], zi=z)
+                    for _ in range(warm // n_fft):
+                        _, z = lfilter(b_coef, a_coef, noise, zi=z)
                     theta, _ = lfilter(b_coef, a_coef, noise[:n], zi=z)
                     if theta_spur is not None:
                         theta = theta + theta_spur
