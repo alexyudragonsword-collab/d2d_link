@@ -68,10 +68,14 @@ def test_advanced_package_with_ctle_and_dcd():
 
 
 def test_wander_dominated_with_tracker():
+    """Wander through a tracker, over 61 synthesis blocks (2^14 edges each).
+    With the default 2^18 block the million symbols held three seams and the
+    test could not see what a seam did: at 2^14 the ratio was 5.61 until
+    0.19.6 (the tracker carried each block's wander into the next)."""
     cfg = LinkConfig(channel=ChannelConfig(length_mm=25.0),
                      clocking=ClockingConfig(pll_profile=PROFILE, data_path_wander_s=6e-12, track_bw_hz=5e6,
                                              wander_corner_hz=2e6),
-                     rx=RxConfig(noise_rms_v=0.01), sim=dataclasses.replace(SIM, n_symbols=1_000_000))
+                     rx=RxConfig(noise_rms_v=0.01), sim=dataclasses.replace(SIM, n_symbols=1_000_000, jitter_block=1 << 14))
     r, s, t = _ratio(cfg)
     assert 0.5 < r < 2.0, (r, s.ber, t.ber)
 

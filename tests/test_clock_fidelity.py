@@ -182,6 +182,77 @@ def test_block_seam_is_measured():
     assert ForwardedClock._block_step_ratio(np.arange(20.0), 5) == pytest.approx(1.0)   # a ramp has no seam
 
 
+def _variance_after_a_seam(fc, n_blocks, seed=5):
+    """(variance over the first 1 / alpha edges of a block) / (variance over
+    its second half), averaged over every block but the first."""
+    block = fc.cfg.sim.jitter_block
+    k = int(round(1.0 / fc.alpha))
+    near = far = 0.0
+    for i, blk in enumerate(fc.synthesize_blocks((n_blocks + 1) * block, np.random.default_rng(seed), 1)):
+        if i:
+            near += float(np.mean(blk[0][:k] ** 2))
+            far += float(np.mean(blk[0][block // 2:] ** 2))
+    return near / far, math.sqrt(far / n_blocks)
+
+
+def test_the_tracker_enters_each_block_in_its_steady_state():
+    """The blocks are independent realisations. A tracker whose state ran on
+    across the seam held the previous block's wander for about 1 / alpha
+    edges into the next: the residual there was this block's wander plus the
+    old one's (variance x2.40 on this link until 0.19.6; on the x16 module
+    sigma x1.44, which at 1e-8 more than doubles the time-domain count). The
+    tracker is warmed on the block's own periodic tail instead, and the
+    residual has the closed form's variance from the first edge."""
+    cfg = LinkConfig(clocking=ClockingConfig(data_path_wander_s=2e-12, data_path_rj_s=200e-15, wander_corner_hz=2e7, track_bw_hz=5e7),
+                     sim=dataclasses.replace(LinkConfig().sim, jitter_block=1 << 12))
+    fc = ForwardedClock(cfg)
+    assert 1.0 / fc.alpha < (1 << 12) / 16                       # the transient would fit well inside a block
+    ratio, far_rms = _variance_after_a_seam(fc, 1600)
+    assert ratio == pytest.approx(1.0, abs=0.1), ratio           # 1.009; one sigma of 1600 seams is 0.035
+    assert far_rms == pytest.approx(fc.budget().gaussian_s, rel=0.02)
+    # a delayed tracker with a phase interpolator's step: the same, against the synthesis' own far variance
+    q = dataclasses.replace(cfg, clocking=dataclasses.replace(cfg.clocking, track_delay_ui=4, pi_step_ui=0.01))
+    ratio, _ = _variance_after_a_seam(ForwardedClock(q), 1600)
+    assert ratio == pytest.approx(1.0, abs=0.1), ratio
+    # the settling length: 36 time constants of the slowest pole, at most four blocks
+    assert fc._tracker_settling_edges(np.array([1.0, -(1.0 - fc.alpha)])) == math.ceil(36.0 / fc.alpha)
+    slow = ForwardedClock(dataclasses.replace(cfg, clocking=dataclasses.replace(cfg.clocking, track_bw_hz=1e3)))
+    assert slow._tracker_settling_edges(slow._tracker_coefficients()[1]) == 4 * (1 << 12)
+
+
+def test_a_spur_is_carried_through_the_clock_path_exactly(tmp_path):
+    """A spur is not periodic over a synthesis block: its phase runs on the
+    global edge index. Until 0.19.6 it was added to the noise and went
+    through the block's circular clock path, so a tree delay read it from the
+    block's far end for the first tau / UI edges after every seam: a -10 dBc
+    spur at 2 MHz through 800 ps left 11-18 ps there, where the closed form
+    leaves 101 fs (RMS 154.6 against 71.6 fs at the default block). Each
+    spur now goes through the clock path and the tracker by their transfer
+    functions at its own frequency."""
+    prof = _spur_profile(tmp_path, f_hz=2e6, dbc=-10.0)
+    sim = dataclasses.replace(LinkConfig().sim, jitter_block=1 << 12)
+    for track, want_fs in ((None, 101.19), (5e7, 4.02)):
+        fc = ForwardedClock(LinkConfig(clocking=ClockingConfig(pll_profile=str(prof), tree_delay_ps=800.0, track_bw_hz=track), sim=sim))
+        (f0, amp), = fc.spur_terms()
+        assert amp == pytest.approx(want_fs * 1e-15, rel=1e-3)
+        b = fc.budget()
+        x = fc.synthesize(64 * 4096, np.random.default_rng(3), 1)[0]
+        assert float(np.std(x)) == pytest.approx(b.total_s, rel=0.02)            # from the first edge: no start-up either
+        assert float(np.max(np.abs(x))) < amp + 8.0 * b.gaussian_s               # at none of the 63 seams
+        # the terms the synthesis uses are the closed form's: |d E| is spur_terms' amplitude
+        (f1, d, t), = fc._spur_synthesis_terms([(2e6, fc.profile.spur_amplitudes_s()[0][1])], [], np.array([0.3]), None, None)
+        assert f1 == f0 and abs(d - t) == pytest.approx(amp, rel=1e-12)
+    # rho < 1 and a local PLL's spur: one term per closed-form term, same amplitudes
+    lo = _spur_profile(tmp_path / "lo", f_hz=5e7, dbc=-50.0) if (tmp_path / "lo").mkdir() is None else None
+    fc = ForwardedClock(LinkConfig(clocking=ClockingConfig(pll_profile=str(prof), local_pll_profile=str(lo), local_pll_fn_hz=2e6,
+                                                           correlation=0.9, tree_delay_ps=800.0, track_bw_hz=5e7), sim=sim))
+    tx, lo_spurs = fc.profile.spur_amplitudes_s(), fc.local_profile.spur_amplitudes_s()
+    terms = fc._spur_synthesis_terms(tx, lo_spurs, np.array([0.1]), np.array([1.7]), np.array([2.9]))
+    assert [(f, abs(d - t)) for f, d, t in terms] == [(f, pytest.approx(a, rel=1e-12)) for f, a in fc.spur_terms()]
+    x = fc.synthesize(64 * 4096, np.random.default_rng(4), 1)[0]
+    assert float(np.std(x)) == pytest.approx(fc.budget().total_s, rel=0.03)
+
+
 # -------------------------------------------------------------------- Tx DCD
 def test_tx_duty_cycle_error_is_common_mode_until_a_local_pll_regenerates_the_clock():
     def dcd(ck):
