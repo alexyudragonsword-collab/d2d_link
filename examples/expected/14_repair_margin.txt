@@ -10,16 +10,16 @@ x16 repair: 16 lanes, failed [5] -> width_degrade; tree 30 ps / 20 GHz, tracker 
 
 levers one at a time (worst-lane margin = eye width over the 0.65 UI target, source: spec, relative):
   lever                      residual [fs]   margin  eye [UI]  at +3 dB  withstands
-  bundled                            365.5   +0.144    0.7438    +0.101     +6.8 dB
-  PI step 1/32 UI                    365.5   +0.189    0.7728    +0.145     +7.9 dB
-  PI step 1/64 UI (as x16)           365.5   +0.210    0.7864    +0.165     +8.3 dB
-  data path white 150 fs             340.8   +0.161    0.7549    +0.115     +7.1 dB
-  data path white 100 fs             321.9   +0.174    0.7633    +0.126     +7.3 dB
-  clock path white 100 fs            329.1   +0.169    0.7600    +0.122     +7.2 dB
-  tree 15 ps                         333.6   +0.166    0.7580    +0.139     +9.4 dB
-  tree 0 ps                          295.8   +0.192    0.7748    +0.188     > 12 dB
-  tracker 5 MHz                      365.4   +0.144    0.7439    +0.101     +6.8 dB
-  local PLL as x16                   298.0   +0.191    0.7739    +0.158     +9.3 dB
+  bundled                            365.5   +0.109    0.7206    +0.067     +5.8 dB
+  PI step 1/32 UI                    365.5   +0.153    0.7495    +0.111     +7.1 dB
+  PI step 1/64 UI (as x16)           365.5   +0.174    0.7630    +0.131     +7.7 dB
+  data path white 150 fs             340.8   +0.125    0.7311    +0.081     +6.2 dB
+  data path white 100 fs             321.9   +0.137    0.7391    +0.091     +6.5 dB
+  clock path white 100 fs            329.1   +0.132    0.7360    +0.087     +6.4 dB
+  tree 15 ps                         333.6   +0.129    0.7341    +0.104     +8.4 dB
+  tree 0 ps                          295.8   +0.153    0.7498    +0.149     > 12 dB
+  tracker 5 MHz                      365.4   +0.109    0.7207    +0.067     +5.8 dB
+  local PLL as x16                   298.0   +0.152    0.7489    +0.121     +8.4 dB
 
-  bundled: the module withstands +6.8 dB of Tx PLL level; the strongest single lever is 'tree 0 ps' (> 12 dB)
+  bundled: the module withstands +5.8 dB of Tx PLL level; the strongest single lever is 'tree 0 ps' (> 12 dB)
   levers that keep it passing at +3 dB: PI step 1/32 UI, PI step 1/64 UI (as x16), data path white 150 fs, data path white 100 fs, clock path white 100 fs, tree 15 ps, tree 0 ps, tracker 5 MHz, local PLL as x16

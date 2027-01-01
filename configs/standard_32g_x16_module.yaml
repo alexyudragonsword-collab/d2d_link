@@ -37,6 +37,7 @@ tx:
   bw_hz: 60.0e9
 rx:
   noise_rms_v: 3.0e-3
+  bw_hz: 32.0e9           # front-end pole at 2 f_Nyquist -- a model estimate, not a spec number (model_presets.yaml rx_bw_over_nyquist)
 sim:
   n_symbols: 100000
   engine: statistical

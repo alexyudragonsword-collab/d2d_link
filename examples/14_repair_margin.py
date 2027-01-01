@@ -3,9 +3,12 @@
 Example 13 finds the thinnest pass among the bundled configs:
 ``configs/standard_32g_x16_repair.yaml`` (x16, physical lane 5 dead, the
 module degraded to its intact x8 half) passes the 0.65 UI target with a
-relative margin of +0.144 at the 32 GT/s raw BER of 1e-15 (0.17.0), and no
+relative margin of +0.109 at the 32 GT/s raw BER of 1e-15 (0.17.0), and no
 +-20 % / +-3 dB knob flips it: the borrowed Tx PLL profile 3 dB worse
-leaves +0.101. At 1e-27 (before 0.17.0) it had +0.028, failed at +3 dB and
+leaves +0.067 and the module withstands 5.8 dB. The configs carry a 32 GHz
+front-end pole since 0.20.0;
+before 0.20.0 the flat front end read +0.144 and +0.101 and withstood 6.8 dB.
+At 1e-27 (before 0.17.0) it had +0.028, failed at +3 dB and
 withstood only +1.5 dB; the x16 module, same channel class, survived both.
 
 Two things set the repair module apart from the x16 module:
@@ -17,7 +20,7 @@ Two things set the repair module apart from the x16 module:
   PLL and does not see that leak.
 - **a coarse phase interpolator.** The config declares a 1/16 UI deskew step
   (1.95 ps), and under a tracker that is the PI step (0.13.0). The x16 module
-  uses 1/64 UI. Example 12 puts the PI step at 30 % of this config's
+  uses 1/64 UI. Example 12 puts the PI step at 33 % of this config's
   eye-width gap (23 % at 1e-27).
 
 This example takes the design levers one at a time. For each it gives the

@@ -151,6 +151,13 @@ entries:
 
   # ---- clock-path jitter (0.13.11): the values the bundled configs set, with what is known about them
 
+  standard.rx_bw_over_nyquist:
+    value: 2.0
+    unit: x f_Nyquist
+    source: model
+    cite: "receiver front end (pad, ESD, input amplifier) as one first-order pole on the data path, at twice the Nyquist frequency (32 GHz at 32 GT/s) -- the same multiple the driver's default takes (tx.bw_hz null). No public measured bandwidth for a die-to-die receiver input at 32 GT/s was found; the specification does not state one (it is the design's claim). Chosen by the project owner 2027-01-01 with the noise left at the sampler."
+    note: "估计:用户 2027-01-01 定(2 f_N,噪声口径留在采样点)。一阶极点的翻转带宽(1e-15)x16 repair 14.78–15.02 GHz、x1 与 x16 模块 13.61–13.84 GHz、x64 spare 10.09–10.33 GHz,即 ≳ 0.95 f_N 都过;2 f_N 离翻转线约一倍。平坦前端是它的理想化极限。"
+
   standard.data_path_rj_s:
     value: 2.0e-13
     unit: s RMS
@@ -185,6 +192,13 @@ entries:
     source: model
     cite: "corner of the path-wander spectrum. searched 2026-11-05 (web search; hotchips.org and isl.utoronto.ca outside this session's network): no public measured value for an on-die die-to-die data / clock path at 32 GT/s"
     note: "估计:漫游谱的拐角,与跟踪器 2 MHz 同量级时跟踪器的作用最敏感;数值无出处。"
+
+  advanced.rx_bw_over_nyquist:
+    value: 2.0
+    unit: x f_Nyquist
+    source: model
+    cite: "receiver front end (pad, ESD, input amplifier) as one first-order pole on the data path, at twice the Nyquist frequency (32 GHz at 32 GT/s) -- the same multiple the driver's default takes (tx.bw_hz null). No public measured bandwidth for a die-to-die receiver input at 32 GT/s was found; the specification does not state one (it is the design's claim). Chosen by the project owner 2027-01-01 with the noise left at the sampler."
+    note: "估计:用户 2027-01-01 定(2 f_N,噪声口径留在采样点)。一阶极点的翻转带宽(1e-15)x16 repair 14.78–15.02 GHz、x1 与 x16 模块 13.61–13.84 GHz、x64 spare 10.09–10.33 GHz,即 ≳ 0.95 f_N 都过;2 f_N 离翻转线约一倍。平坦前端是它的理想化极限。"
 
   advanced.data_path_rj_s:
     value: 2.0e-13

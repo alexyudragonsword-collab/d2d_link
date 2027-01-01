@@ -5,7 +5,7 @@ x1 standard package, 25 mm, 32 GT/s, noise 3 mV, Tx pole 60 GHz, clock tree 20 G
         32 GHz      160.5          209.1 mV / 0.753 UI          5.32 mV   178.3 mV / 0.721 UI
         24 GHz      157.2          194.8 mV / 0.735 UI          4.60 mV   174.2 mV / 0.707 UI
         16 GHz      149.4          162.6 mV / 0.683 UI          3.76 mV   153.4 mV / 0.665 UI
-  the flat front end is the idealisation of every earlier version; the bundled configs keep it until a design gives a number
+  the flat front end is the idealisation of every version before 0.20.0; the bundled configs now carry 32 GHz (2 f_N, a model estimate) with the noise at the sampler
 
 CTLE at 35 mm (the table reach x 1.4 of example 02), front end 32 GHz:
  CTLE peak  noise gain        at sampler: eye          at input: eye
@@ -18,18 +18,18 @@ CTLE at 35 mm (the table reach x 1.4 of example 02), front end 32 GHz:
 
 training centres the eye at its own BER:
                   link  training BER  centre [UI]  offset [UI]  eye [UI]  eye [mV]
-                    x1  target 1e-15     -0.01779     +0.00000    0.7835     224.3
-                    x1         1e-03     -0.01876     -0.00097    0.7815     224.1
-                    x1         1e-06     -0.01849     -0.00070    0.7821     224.2
-                    x1         1e-09     -0.01823     -0.00044    0.7826     224.2
-       x1, dwell 1e+07         1e-06     -0.02032     -0.00253    0.7784     223.9   (centring sigma 0.00061 UI)
-       x1, dwell 1e+09         1e-06     -0.01867     -0.00088    0.7817     224.1   (centring sigma 0.00006 UI)
-    x5 coupled, lane 0         1e-03     -0.00017     -0.00340    0.6972     219.4   (target-centred 0.7040 UI)
-    x5 coupled, lane 1         1e-03     -0.02273     +0.00819    0.6596     216.0   (target-centred 0.6760 UI)
-    x5 coupled, lane 2         1e-03     +0.00475     -0.00677    0.6297     213.6   (target-centred 0.6433 UI)
-    x5 coupled, lane 3         1e-03     -0.00460     -0.00224    0.6638     215.3   (target-centred 0.6683 UI)
-    x5 coupled, lane 4         1e-03     -0.01691     +0.00009    0.7450     220.7   (target-centred 0.7452 UI)
-  x5 module FAIL target-centred, FAIL trained at 1e-3 (worst lane 2 -> 2); x1's bathtub is nearly symmetric and training costs 0.002 UI, the crosstalk-laden lanes pay up to 0.016 UI (lane 1)
+                    x1  target 1e-15     +0.01865     +0.00000    0.7534     209.1
+                    x1         1e-03     +0.01762     -0.00103    0.7514     208.8
+                    x1         1e-06     +0.01798     -0.00067    0.7521     208.9
+                    x1         1e-09     +0.01822     -0.00043    0.7525     209.0
+       x1, dwell 1e+07         1e-06     +0.01599     -0.00266    0.7481     208.4   (centring sigma 0.00066 UI)
+       x1, dwell 1e+09         1e-06     +0.01778     -0.00087    0.7517     208.9   (centring sigma 0.00007 UI)
+    x5 coupled, lane 0         1e-03     -0.00903     -0.00283    0.6611     197.6   (target-centred 0.6668 UI)
+    x5 coupled, lane 1         1e-03     -0.02087     +0.00257    0.6282     195.3   (target-centred 0.6334 UI)
+    x5 coupled, lane 2         1e-03     -0.00717     -0.00573    0.5819     187.0   (target-centred 0.5934 UI)
+    x5 coupled, lane 3         1e-03     -0.01340     -0.00180    0.6105     191.1   (target-centred 0.6141 UI)
+    x5 coupled, lane 4         1e-03     -0.01532     +0.00033    0.6962     202.7   (target-centred 0.6968 UI)
+  x5 module FAIL target-centred, FAIL trained at 1e-3 (worst lane 2 -> 2); x1's bathtub is nearly symmetric and training costs 0.002 UI, the crosstalk-laden lanes pay up to 0.011 UI (lane 2)
 
 time engine on a 1 mm line, 45 mV at the input of a 24 GHz front end, 400000 symbols:
   statistics: sigma at the sampler 69.07 mV (gain 1.535), BER 2.40e-03

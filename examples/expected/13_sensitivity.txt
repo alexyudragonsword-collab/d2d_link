@@ -1,93 +1,93 @@
 
-standard_32g_x1: nominal PASS, worst lane 0 margin +0.205 (smallest eye over the lanes 224.3 mV / 0.783 UI)
+standard_32g_x1: nominal PASS, worst lane 0 margin +0.159 (smallest eye over the lanes 209.1 mV / 0.753 UI)
   parameter               source   nominal       low -> verdict           high -> verdict      flips
-  rdc_ohm_m                model        10         8 -> PASS +0.205         12 -> PASS +0.205
-  r_skin                   model     0.008    0.0064 -> PASS +0.219     0.0096 -> PASS +0.187
-  loss_tangent             model      0.01     0.008 -> PASS +0.210      0.012 -> PASS +0.200
-  z0_ohm                   model        50        40 -> PASS +0.172         60 -> PASS +0.217
-  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.220    2.4e-13 -> PASS +0.189
-  clock_path_rj_s         config     2e-13   1.6e-13 -> PASS +0.217    2.4e-13 -> PASS +0.191
-  tree_rj_s               config     1e-13     8e-14 -> PASS +0.209    1.2e-13 -> PASS +0.201
-  pll_shift_db             model         0        -3 -> PASS +0.231          3 -> PASS +0.161
-  rx_bw_hz (flat)          model       inf   3.2e+10 -> PASS +0.159        inf -> PASS +0.205
-  target.eye_height_mv      spec        40        30 -> PASS +0.205         50 -> PASS +0.205
-  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.306        0.7 -> PASS +0.119
-  closest to flipping: target.eye_width_ui high 0.7 +0.119, rx_bw_hz (flat) low 3.2e+10 +0.159, pll_shift_db high 3 +0.161
+  rdc_ohm_m                model        10         8 -> PASS +0.159         12 -> PASS +0.159
+  r_skin                   model     0.008    0.0064 -> PASS +0.181     0.0096 -> PASS +0.134
+  loss_tangent             model      0.01     0.008 -> PASS +0.165      0.012 -> PASS +0.153
+  z0_ohm                   model        50        40 -> PASS +0.111         60 -> PASS +0.175
+  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.172    2.4e-13 -> PASS +0.144
+  clock_path_rj_s         config     2e-13   1.6e-13 -> PASS +0.170    2.4e-13 -> PASS +0.146
+  tree_rj_s               config     1e-13     8e-14 -> PASS +0.162    1.2e-13 -> PASS +0.155
+  pll_shift_db             model         0        -3 -> PASS +0.183          3 -> PASS +0.117
+  rx_bw_hz                 model   3.2e+10  2.56e+10 -> PASS +0.138   3.84e+10 -> PASS +0.171
+  target.eye_height_mv      spec        40        30 -> PASS +0.159         50 -> PASS +0.159
+  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.256        0.7 -> PASS +0.076
+  closest to flipping: target.eye_width_ui high 0.7 +0.076, z0_ohm low 40 +0.111, pll_shift_db high 3 +0.117
 
-standard_32g_x16_module: nominal PASS, worst lane 2 margin +0.175 (smallest eye over the lanes 246.3 mV / 0.764 UI)
+standard_32g_x16_module: nominal PASS, worst lane 4 margin +0.137 (smallest eye over the lanes 227.3 mV / 0.739 UI)
   parameter               source   nominal       low -> verdict           high -> verdict      flips
-  rdc_ohm_m                model        10         8 -> PASS +0.175         12 -> PASS +0.175
-  r_skin                   model     0.008    0.0064 -> PASS +0.184     0.0096 -> PASS +0.161
-  loss_tangent             model      0.01     0.008 -> PASS +0.177      0.012 -> PASS +0.171
-  z0_ohm                   model        50        40 -> PASS +0.146         60 -> PASS +0.182
-  xtalk_adjacent_db        model       -30       -33 -> PASS +0.193        -27 -> PASS +0.147
-  xtalk_second_db          model       -42       -45 -> PASS +0.177        -39 -> PASS +0.171
-  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.190    2.4e-13 -> PASS +0.158
-  tree_rj_s               config     1e-13     8e-14 -> PASS +0.179    1.2e-13 -> PASS +0.171
-  data_path_wander_s      config     2e-13   1.6e-13 -> PASS +0.180    2.4e-13 -> PASS +0.169
-  clock_path_wander_s     config     2e-13   1.6e-13 -> PASS +0.178    2.4e-13 -> PASS +0.172
-  pll_shift_db             model         0        -3 -> PASS +0.191          3 -> PASS +0.146
-  local_pll_shift_db       model         0        -3 -> PASS +0.179          3 -> PASS +0.168
-  rx_bw_hz (flat)          model       inf   3.2e+10 -> PASS +0.137        inf -> PASS +0.175
-  target.eye_height_mv      spec        40        30 -> PASS +0.175         50 -> PASS +0.175
-  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.273        0.7 -> PASS +0.091
-  closest to flipping: target.eye_width_ui high 0.7 +0.091, rx_bw_hz (flat) low 3.2e+10 +0.137, pll_shift_db high 3 +0.146
+  rdc_ohm_m                model        10         8 -> PASS +0.137         12 -> PASS +0.137
+  r_skin                   model     0.008    0.0064 -> PASS +0.152     0.0096 -> PASS +0.121
+  loss_tangent             model      0.01     0.008 -> PASS +0.142      0.012 -> PASS +0.133
+  z0_ohm                   model        50        40 -> PASS +0.104         60 -> PASS +0.148
+  xtalk_adjacent_db        model       -30       -33 -> PASS +0.156        -27 -> PASS +0.111
+  xtalk_second_db          model       -42       -45 -> PASS +0.140        -39 -> PASS +0.132
+  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.151    2.4e-13 -> PASS +0.122
+  tree_rj_s               config     1e-13     8e-14 -> PASS +0.141    1.2e-13 -> PASS +0.133
+  data_path_wander_s      config     2e-13   1.6e-13 -> PASS +0.142    2.4e-13 -> PASS +0.132
+  clock_path_wander_s     config     2e-13   1.6e-13 -> PASS +0.140    2.4e-13 -> PASS +0.135
+  pll_shift_db             model         0        -3 -> PASS +0.152          3 -> PASS +0.110
+  local_pll_shift_db       model         0        -3 -> PASS +0.141          3 -> PASS +0.130
+  rx_bw_hz                 model   3.2e+10  2.56e+10 -> PASS +0.118   3.84e+10 -> PASS +0.149
+  target.eye_height_mv      spec        40        30 -> PASS +0.137         50 -> PASS +0.137
+  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.232        0.7 -> PASS +0.056
+  closest to flipping: target.eye_width_ui high 0.7 +0.056, z0_ohm low 40 +0.104, pll_shift_db high 3 +0.110
 
-standard_32g_x16_repair: nominal PASS, worst lane 0 margin +0.144 (smallest eye over the lanes 245.3 mV / 0.744 UI)
+standard_32g_x16_repair: nominal PASS, worst lane 0 margin +0.109 (smallest eye over the lanes 226.3 mV / 0.721 UI)
   parameter               source   nominal       low -> verdict           high -> verdict      flips
-  rdc_ohm_m                model        10         8 -> PASS +0.144         12 -> PASS +0.144
-  r_skin                   model     0.008    0.0064 -> PASS +0.152     0.0096 -> PASS +0.135
-  loss_tangent             model      0.01     0.008 -> PASS +0.148      0.012 -> PASS +0.141
-  z0_ohm                   model        50        40 -> PASS +0.125         60 -> PASS +0.151
-  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.158    2.4e-13 -> PASS +0.128
-  clock_path_rj_s         config     2e-13   1.6e-13 -> PASS +0.156    2.4e-13 -> PASS +0.131
-  tree_rj_s               config     1e-13     8e-14 -> PASS +0.148    1.2e-13 -> PASS +0.140
-  pll_shift_db             model         0        -3 -> PASS +0.169          3 -> PASS +0.101
-  rx_bw_hz (flat)          model       inf   3.2e+10 -> PASS +0.109        inf -> PASS +0.144
-  target.eye_height_mv      spec        40        30 -> PASS +0.144         50 -> PASS +0.144
-  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.240        0.7 -> PASS +0.063
-  closest to flipping: target.eye_width_ui high 0.7 +0.063, pll_shift_db high 3 +0.101, rx_bw_hz (flat) low 3.2e+10 +0.109
+  rdc_ohm_m                model        10         8 -> PASS +0.109         12 -> PASS +0.109
+  r_skin                   model     0.008    0.0064 -> PASS +0.123     0.0096 -> PASS +0.092
+  loss_tangent             model      0.01     0.008 -> PASS +0.113      0.012 -> PASS +0.105
+  z0_ohm                   model        50        40 -> PASS +0.075         60 -> PASS +0.119
+  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.122    2.4e-13 -> PASS +0.093
+  clock_path_rj_s         config     2e-13   1.6e-13 -> PASS +0.120    2.4e-13 -> PASS +0.096
+  tree_rj_s               config     1e-13     8e-14 -> PASS +0.112    1.2e-13 -> PASS +0.105
+  pll_shift_db             model         0        -3 -> PASS +0.132          3 -> PASS +0.067
+  rx_bw_hz                 model   3.2e+10  2.56e+10 -> PASS +0.092   3.84e+10 -> PASS +0.118
+  target.eye_height_mv      spec        40        30 -> PASS +0.109         50 -> PASS +0.109
+  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.201        0.7 -> PASS +0.029
+  closest to flipping: target.eye_width_ui high 0.7 +0.029, pll_shift_db high 3 +0.067, z0_ohm low 40 +0.075
 
-advanced_32g_x64_spare: nominal PASS, worst lane 0 margin +0.195 (smallest eye over the lanes 311.5 mV / 0.777 UI)
+advanced_32g_x64_spare: nominal PASS, worst lane 0 margin +0.182 (smallest eye over the lanes 288.8 mV / 0.768 UI)
   parameter               source   nominal       low -> verdict           high -> verdict      flips
-  rdc_ohm_m                model      2000      1600 -> PASS +0.195       2400 -> PASS +0.195
-  r_skin                   model     0.025      0.02 -> PASS +0.195       0.03 -> PASS +0.194
-  loss_tangent             model     0.004    0.0032 -> PASS +0.195     0.0048 -> PASS +0.195
-  z0_ohm                   model        50        40 -> PASS +0.195         60 -> PASS +0.194
-  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.211    2.4e-13 -> PASS +0.176
-  clock_path_rj_s         config     2e-13   1.6e-13 -> PASS +0.209    2.4e-13 -> PASS +0.178
-  tree_rj_s               config     1e-13     8e-14 -> PASS +0.199    1.2e-13 -> PASS +0.190
-  pll_shift_db             model         0        -3 -> PASS +0.210          3 -> PASS +0.168
-  rx_bw_hz (flat)          model       inf   3.2e+10 -> PASS +0.182        inf -> PASS +0.195
-  target.eye_height_mv      spec        40        30 -> PASS +0.195         50 -> PASS +0.195
-  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.294        0.7 -> PASS +0.109
-  closest to flipping: target.eye_width_ui high 0.7 +0.109, pll_shift_db high 3 +0.168, data_path_rj_s high 2.4e-13 +0.176
+  rdc_ohm_m                model      2000      1600 -> PASS +0.182       2400 -> PASS +0.182
+  r_skin                   model     0.025      0.02 -> PASS +0.184       0.03 -> PASS +0.180
+  loss_tangent             model     0.004    0.0032 -> PASS +0.182     0.0048 -> PASS +0.182
+  z0_ohm                   model        50        40 -> PASS +0.180         60 -> PASS +0.181
+  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.197    2.4e-13 -> PASS +0.164
+  clock_path_rj_s         config     2e-13   1.6e-13 -> PASS +0.196    2.4e-13 -> PASS +0.166
+  tree_rj_s               config     1e-13     8e-14 -> PASS +0.185    1.2e-13 -> PASS +0.177
+  pll_shift_db             model         0        -3 -> PASS +0.196          3 -> PASS +0.156
+  rx_bw_hz                 model   3.2e+10  2.56e+10 -> PASS +0.174   3.84e+10 -> PASS +0.185
+  target.eye_height_mv      spec        40        30 -> PASS +0.182         50 -> PASS +0.182
+  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.280        0.7 -> PASS +0.097
+  closest to flipping: target.eye_width_ui high 0.7 +0.097, pll_shift_db high 3 +0.156, data_path_rj_s high 2.4e-13 +0.164
 
-standard_32g_x5_coupled: nominal FAIL, worst lane 2 margin -0.010 (smallest eye over the lanes 214.2 mV / 0.643 UI)
+standard_32g_x5_coupled: nominal FAIL, worst lane 2 margin -0.087 (smallest eye over the lanes 189.0 mV / 0.593 UI)
   parameter               source   nominal       low -> verdict           high -> verdict      flips
-  rdc_ohm_m                model        10         8 -> FAIL -0.010         12 -> FAIL -0.010
-  r_skin                   model     0.008    0.0064 -> PASS +0.008     0.0096 -> FAIL -0.031  yes
-  loss_tangent             model      0.01     0.008 -> FAIL -0.003      0.012 -> FAIL -0.018
-  z0_ohm                   model        50        40 -> FAIL -0.044         60 -> PASS +0.005  yes
-  trace_width_um           model        20        16 -> FAIL -0.014         24 -> FAIL -0.006
-  dielectric_height_um     model        30        24 -> PASS +0.057         36 -> FAIL -0.130  yes
-  eps_r                    model       3.5       2.8 -> PASS +0.025        4.2 -> FAIL -0.040  yes
-  trace_pitch_um            spec       115        92 -> FAIL -0.148        138 -> PASS +0.043  yes
-  data_path_rj_s          config     2e-13   1.6e-13 -> PASS +0.004    2.4e-13 -> FAIL -0.027  yes
-  tree_rj_s               config     1e-13     8e-14 -> FAIL -0.007    1.2e-13 -> FAIL -0.015
-  data_path_wander_s      config     2e-13   1.6e-13 -> FAIL -0.005    2.4e-13 -> FAIL -0.017
-  clock_path_wander_s     config     2e-13   1.6e-13 -> FAIL -0.008    2.4e-13 -> FAIL -0.013
-  pll_shift_db             model         0        -3 -> PASS +0.005          3 -> FAIL -0.039  yes
-  local_pll_shift_db       model         0        -3 -> FAIL -0.007          3 -> FAIL -0.018
-  rx_bw_hz (flat)          model       inf   3.2e+10 -> FAIL -0.087        inf -> FAIL -0.010
-  target.eye_height_mv      spec        40        30 -> FAIL -0.010         50 -> FAIL -0.010
-  target.eye_width_ui       spec      0.65       0.6 -> PASS +0.072        0.7 -> FAIL -0.081  yes
-  flipped by: data_path_rj_s low 1.6e-13 +0.004, z0_ohm high 60 +0.005, pll_shift_db low -3 +0.005, r_skin low 0.0064 +0.008, eps_r low 2.8 +0.025, trace_pitch_um high 138 +0.043, dielectric_height_um low 24 +0.057, target.eye_width_ui low 0.6 +0.072
-  closest to flipping: loss_tangent low 0.008 -0.003, data_path_wander_s low 1.6e-13 -0.005, trace_width_um high 24 -0.006
+  rdc_ohm_m                model        10         8 -> FAIL -0.087         12 -> FAIL -0.087
+  r_skin                   model     0.008    0.0064 -> FAIL -0.066     0.0096 -> FAIL -0.111
+  loss_tangent             model      0.01     0.008 -> FAIL -0.081      0.012 -> FAIL -0.094
+  z0_ohm                   model        50        40 -> FAIL -0.131         60 -> FAIL -0.070
+  trace_width_um           model        20        16 -> FAIL -0.092         24 -> FAIL -0.082
+  dielectric_height_um     model        30        24 -> PASS +0.004         36 -> FAIL -0.180  yes
+  eps_r                    model       3.5       2.8 -> FAIL -0.041        4.2 -> FAIL -0.125
+  trace_pitch_um            spec       115        92 -> FAIL -0.197        138 -> FAIL -0.015
+  data_path_rj_s          config     2e-13   1.6e-13 -> FAIL -0.074    2.4e-13 -> FAIL -0.102
+  tree_rj_s               config     1e-13     8e-14 -> FAIL -0.084    1.2e-13 -> FAIL -0.091
+  data_path_wander_s      config     2e-13   1.6e-13 -> FAIL -0.082    2.4e-13 -> FAIL -0.093
+  clock_path_wander_s     config     2e-13   1.6e-13 -> FAIL -0.085    2.4e-13 -> FAIL -0.090
+  pll_shift_db             model         0        -3 -> FAIL -0.073          3 -> FAIL -0.114
+  local_pll_shift_db       model         0        -3 -> FAIL -0.084          3 -> FAIL -0.094
+  rx_bw_hz                 model   3.2e+10  2.56e+10 -> FAIL -0.112   3.84e+10 -> FAIL -0.071
+  target.eye_height_mv      spec        40        30 -> FAIL -0.087         50 -> FAIL -0.087
+  target.eye_width_ui       spec      0.65       0.6 -> FAIL -0.011        0.7 -> FAIL -0.152
+  flipped by: dielectric_height_um low 24 +0.004
+  closest to flipping: target.eye_width_ui low 0.6 -0.011, trace_pitch_um high 138 -0.015, eps_r low 2.8 -0.041
 
 summary (+-20 %, dB +-3 dB, targets +-10 mV / +-0.05 UI):
-  standard_32g_x1            PASS +0.205  flipped by: nothing
-  standard_32g_x16_module    PASS +0.175  flipped by: nothing
-  standard_32g_x16_repair    PASS +0.144  flipped by: nothing
-  advanced_32g_x64_spare     PASS +0.195  flipped by: nothing
-  standard_32g_x5_coupled    FAIL -0.010  flipped by: r_skin, z0_ohm, dielectric_height_um, eps_r, trace_pitch_um, data_path_rj_s, pll_shift_db, target.eye_width_ui
+  standard_32g_x1            PASS +0.159  flipped by: nothing
+  standard_32g_x16_module    PASS +0.137  flipped by: nothing
+  standard_32g_x16_repair    PASS +0.109  flipped by: nothing
+  advanced_32g_x64_spare     PASS +0.182  flipped by: nothing
+  standard_32g_x5_coupled    FAIL -0.087  flipped by: dielectric_height_um

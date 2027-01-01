@@ -243,13 +243,19 @@ def sensitivity_knobs(cfg) -> list[dict]:
                           source="config" if ck.local_pll_shift_db != 0.0 else "model", step=3.0))
     if cfg.rx.bw_hz is not None:
         # the receiver's bandwidth is the design's claim, and with the noise
-        # at the input it moves both the pulse and the noise
-        knobs.append(dict(label="rx_bw_hz", path="rx.bw_hz", nominal=cfg.rx.bw_hz, source="config", rel=0.2))
+        # at the input it moves both the pulse and the noise. A config that
+        # takes the preset multiple of f_N (every bundled one since 0.20.0)
+        # leans on an estimate, and the row says so
+        from d2d_link.spec import preset
+
+        est = preset("rx_bw_over_nyquist", cfg.package.kind).value * cfg.f_nyquist
+        knobs.append(dict(label="rx_bw_hz", path="rx.bw_hz", nominal=cfg.rx.bw_hz,
+                          source="model" if cfg.rx.bw_hz == est else "config", rel=0.2))
     else:
-        # a flat front end is an idealisation every bundled pass rests on (ROADMAP
-        # P2 #2): one design side, a first-order pole at 2 f_N (the data rate in
-        # GHz), with the noise left at the sampler; the other side is the flat
-        # nominal itself (0.15.2)
+        # a flat front end is an idealisation (every bundled pass rested on it
+        # until 0.20.0 gave the bundled configs a pole): one design side, a
+        # first-order pole at 2 f_N (the data rate in GHz), with the noise left
+        # at the sampler; the other side is the flat nominal itself (0.15.2)
         knobs.append(dict(label="rx_bw_hz (flat)", path="rx.bw_hz", nominal=math.inf, source="model",
                           sides={"low": 2.0 * cfg.f_nyquist, "high": math.inf}))
     return knobs

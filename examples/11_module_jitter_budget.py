@@ -3,7 +3,8 @@
 Example 10 found that on the x16 module the clock tree's length does nothing.
 The receiver's local PLL (1 MHz natural frequency) re-times the forwarded
 clock, so the Tx PLL's floor above it is not tracked whatever the tree. Even a
--155 dBc/Hz floor leaves the worst lane at 0.779 UI (0.714 at 1e-27, before 0.17.0). This example asks the
+-155 dBc/Hz floor leaves the worst lane at 0.753 UI with the configs' 32 GHz front end
+(before 0.20.0 a flat front end gave 0.779; 0.714 at 1e-27, before 0.17.0). This example asks the
 module's own question: how much residual jitter can it afford, and which
 design levers buy the difference?
 

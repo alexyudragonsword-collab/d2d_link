@@ -67,19 +67,25 @@ def test_reach_is_within_2x_of_the_survey():
     """The brief's acceptance: the reach of the milestone-1 link is within 2x
     of the package's table reach (25 mm). With the bundled tree, at the 32
     GT/s raw BER 1e-15 and the 0.65 UI tier (0.17.0) the last passing length
-    is 50 mm -- exactly 2.00x, on the criterion's edge (example 02). Until the
-    seventh health check this ran an ideal tree on a 10..60 mm grid that
-    skipped 50 mm and could not see that edge; 0.13's docstring (0.75 UI, no
-    length passes) had outlived two target changes."""
+    is 40 mm -- 1.60x (example 02), since 0.20.0 gave the bundled configs a
+    32 GHz front-end pole. With the flat front end it was 50 mm, exactly
+    2.00x and on the criterion's edge: the idealisation was worth 10 mm of
+    reach. Until the seventh health check this ran an ideal tree on a
+    10..60 mm grid that skipped 50 mm and could not see that edge; 0.13's
+    docstring (0.75 UI, no length passes) had outlived two target changes."""
     from d2d_link.spec import survey
 
     cfg = load_config(REPO / "configs" / "standard_32g_x1.yaml")
     cfg = dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, stat_phase_points=16))
     reach = survey("reach_mm", cfg.package.kind).value
     verdict = {length: run_statistical(dataclasses.replace(cfg, channel=dataclasses.replace(cfg.channel, length_mm=length))).passes
-               for length in (45.0, 50.0, 55.0)}
-    assert verdict == {45.0: True, 50.0: True, 55.0: False}, verdict
-    assert 50.0 / reach == 2.0                                      # on the edge: a longer reach would leave the 2x band
+               for length in (40.0, 45.0)}
+    assert verdict == {40.0: True, 45.0: False}, verdict
+    assert 0.5 <= 40.0 / reach == 1.6 <= 2.0
+    flat = dataclasses.replace(cfg, rx=dataclasses.replace(cfg.rx, bw_hz=None))
+    verdict = {length: run_statistical(dataclasses.replace(flat, channel=dataclasses.replace(flat.channel, length_mm=length))).passes
+               for length in (50.0, 55.0)}
+    assert verdict == {50.0: True, 55.0: False}, verdict            # what the flat front end claimed: 2.00x, on the edge
 
 
 def test_one_in_a_million_point_within_2x():

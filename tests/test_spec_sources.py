@@ -28,7 +28,7 @@ def test_model_presets_are_tagged_and_grep_able():
     import subprocess
 
     presets = spec.all_presets()
-    assert len(presets) == 30 and all(e.estimated and e.cite and e.note for e in presets.values())
+    assert len(presets) == 32 and all(e.estimated and e.cite and e.note for e in presets.values())
     out = subprocess.run(["grep", "-c", "source: model"], input=spec.PRESETS_FILE.read_text(encoding="utf-8"),
                          capture_output=True, text=True)
     assert int(out.stdout.strip()) == len(presets)
@@ -200,6 +200,25 @@ def test_bundled_config_jitters_are_the_model_presets():
             v = getattr(cfg.clocking, field)
             if v:
                 assert v == spec.preset(key, cfg.package.kind).value, (path.name, field)
+
+
+
+def test_bundled_front_end_bandwidth_is_the_preset():
+    """The receiver's front-end bandwidth is a number no specification
+    states: since 0.20.0 it is a ``source: model`` preset (twice the Nyquist
+    frequency, the project owner's choice, noise left at the sampler) and
+    every bundled config says that number. A bundled config that states
+    another one, or none (the flat idealisation every pass rested on before),
+    fails here."""
+    from conftest import REPO
+    from d2d_link.config import load_config
+
+    paths = sorted((REPO / "configs").glob("*.yaml"))
+    assert len(paths) == 5
+    for path in paths:
+        cfg = load_config(path)
+        assert cfg.rx.bw_hz == spec.preset("rx_bw_over_nyquist", cfg.package.kind).value * cfg.f_nyquist == 32e9, path.name
+        assert cfg.rx.noise_at == "sampler", path.name
 
 
 def test_the_eye_width_tier_is_a_rate_range():
