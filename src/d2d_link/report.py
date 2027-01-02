@@ -91,7 +91,10 @@ def report(cfg, res, clock) -> dict:
                       else {"mode": cfg.channel.xtalk, **_xtalk_level(cfg, res)}),
         "channel_model": ({"rlgc_source": "model", **{k: v for k, v in cfg.rlgc().items()}}
                           if cfg.channel.kind == "analytic" else {"file": cfg.channel.file}),
-        "receiver": {"bw_hz": cfg.rx.bw_hz, "noise_at": cfg.rx.noise_at, "noise_rms_mv": 1e3 * cfg.rx.noise_rms_v,
+        "receiver": {"bw_hz": cfg.rx.bw_hz,
+                     "bw_source": (None if cfg.rx.bw_hz is None else
+                                   "model" if cfg.rx.bw_hz == front_end_estimate_hz(cfg) else "config"),
+                     "noise_at": cfg.rx.noise_at, "noise_rms_mv": 1e3 * cfg.rx.noise_rms_v,
                      "noise_gain": res.stat[0].extras["noise_gain"] if res.stat else None,
                      "sigma_sampler_mv": 1e3 * res.stat[0].sigma_noise_v if res.stat else None,
                      "ctle_peak_db": cfg.rx.ctle.peak_db if cfg.rx.ctle.enable else None,
@@ -143,7 +146,7 @@ def to_markdown(rep: dict) -> str:
     else:
         lines.append("Off.")
     rx = rep["receiver"]
-    fe = "flat (an idealisation: no front-end pole)" if rx["bw_hz"] is None else f"{rx['bw_hz'] / 1e9:g} GHz first-order"
+    fe = front_end_text(rx)
     where = (f"referred at the input in the Nyquist band, {rx['sigma_sampler_mv']:.2f} mV at the sampler "
              f"(front end x CTLE gain {rx['noise_gain']:.3f})" if rx["noise_at"] == "input"
              else "referred at the sampler (nothing shapes it)")
@@ -173,6 +176,26 @@ def build(cfg):
     return report(cfg, run_link(cfg), ForwardedClock(cfg))
 
 
+def front_end_text(rx: dict) -> str:
+    """The front end in words, for the report's and the GUI's Receiver line:
+    flat is an idealisation and the preset's bandwidth an estimate, and the
+    line says which (tenth health check: since 0.20.0 the bundled line read
+    "32 GHz first-order" with nothing to mark it as an estimate)."""
+    if rx["bw_hz"] is None:
+        return "flat (an idealisation: no front-end pole)"
+    est = " (a model estimate, not a specification value)" if rx.get("bw_source") == "model" else ""
+    return f"{rx['bw_hz'] / 1e9:g} GHz first-order{est}"
+
+
+def front_end_estimate_hz(cfg) -> float:
+    """The project's estimate of the receiver front end's bandwidth for this
+    package (``model_presets.yaml`` ``rx_bw_hz``, source model): what the
+    bundled configs state, and the design side of a flat config's row."""
+    from d2d_link.spec import preset
+
+    return preset("rx_bw_hz", cfg.package.kind).value
+
+
 def sensitivity_knobs(cfg) -> list[dict]:
     """The estimated and unverified numbers this config's verdict rests on:
     ``label, path, nominal, source`` and either ``rel`` (moved by +-rel of the
@@ -181,7 +204,10 @@ def sensitivity_knobs(cfg) -> list[dict]:
     the config sets explicitly is its own claim (source config) and still
     listed: since 0.13.3 that includes the clock path's white and wander
     jitter, which decide the x16 module (example 11), and the PLL profiles'
-    level (``pll_shift_db``, +-3 dB: a borrowed bench profile, source model)."""
+    level (``pll_shift_db``, +-3 dB: a borrowed bench profile, source model).
+    One exception since 0.20.0: a front-end bandwidth equal to the preset
+    reads model. The jitters the bundled configs repeat from their presets
+    still read config -- two conventions in one table (ROADMAP)."""
     from d2d_link.channel.coupled import trace_pitch_um
     from d2d_link.config.schema import RLGC_PRESET_KEYS, STACKUP_KEYS
 
@@ -244,20 +270,20 @@ def sensitivity_knobs(cfg) -> list[dict]:
     if cfg.rx.bw_hz is not None:
         # the receiver's bandwidth is the design's claim, and with the noise
         # at the input it moves both the pulse and the noise. A config that
-        # takes the preset multiple of f_N (every bundled one since 0.20.0)
-        # leans on an estimate, and the row says so
-        from d2d_link.spec import preset
-
-        est = preset("rx_bw_over_nyquist", cfg.package.kind).value * cfg.f_nyquist
+        # takes the preset (every bundled one since 0.20.0) leans on an
+        # estimate, and the row says so -- at any data rate: the preset is
+        # an absolute bandwidth, as the front end is hardware (0.20.1; it was
+        # a multiple of f_N, and the same 32 GHz read "config" at 16 GT/s)
         knobs.append(dict(label="rx_bw_hz", path="rx.bw_hz", nominal=cfg.rx.bw_hz,
-                          source="model" if cfg.rx.bw_hz == est else "config", rel=0.2))
+                          source="model" if cfg.rx.bw_hz == front_end_estimate_hz(cfg) else "config", rel=0.2))
     else:
         # a flat front end is an idealisation (every bundled pass rested on it
-        # until 0.20.0 gave the bundled configs a pole): one design side, a
-        # first-order pole at 2 f_N (the data rate in GHz), with the noise left
-        # at the sampler; the other side is the flat nominal itself (0.15.2)
+        # until 0.20.0 gave the bundled configs a pole): one design side, the
+        # preset's first-order pole with the noise left at the sampler; the
+        # other side is the flat nominal itself (0.15.2). Until 0.20.1 the
+        # design side was 2 f_N of the config's own rate, 4 GHz at 4 GT/s
         knobs.append(dict(label="rx_bw_hz (flat)", path="rx.bw_hz", nominal=math.inf, source="model",
-                          sides={"low": 2.0 * cfg.f_nyquist, "high": math.inf}))
+                          sides={"low": front_end_estimate_hz(cfg), "high": math.inf}))
     return knobs
 
 

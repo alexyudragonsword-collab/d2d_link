@@ -11,8 +11,16 @@ those probes, and a few more of the same kind, over every config in
 wrap-around, and the normalisation of what the statistical engine
 integrates over. Thresholds sit a factor 1.5-3 above today's worst config;
 the comments give the measured values.
+
+Every config is probed twice: as bundled, and with its front end flat. The
+32 GHz pole the bundled configs carry since 0.20.0 smooths exactly what
+these probes look for (the grid's top passes 0.005 instead of 0.081), and
+with thresholds set on the flat pulse the probes sat 9-33 times above the
+bundled values -- while the flat path, still what every config that states
+no ``rx.bw_hz`` runs, was no longer probed at all (tenth health check).
 """
 
+import dataclasses
 import math
 
 import numpy as np
@@ -26,10 +34,21 @@ from d2d_link.engine.statistical import StatisticalEngine
 CONFIGS = sorted((REPO / "configs").glob("*.yaml"))
 
 
-@pytest.fixture(scope="module", params=CONFIGS, ids=lambda p: p.stem)
+VARIANTS = [(path, front) for path in CONFIGS for front in ("pole", "flat")]
+
+
+@pytest.fixture(scope="module", params=VARIANTS, ids=lambda v: f"{v[0].stem}-{v[1]}")
 def bundled(request):
-    cfg = load_config(request.param)
+    path, front = request.param
+    cfg = load_config(path)
+    assert cfg.rx.bw_hz == 32e9, path.name                 # "pole" is the bundled front end, whatever it becomes
+    if front == "flat":
+        cfg = dataclasses.replace(cfg, rx=dataclasses.replace(cfg.rx, bw_hz=None))
     return cfg, link_response(cfg)
+
+
+def _bound(cfg, pole: float, flat: float) -> float:
+    return flat if cfg.rx.bw_hz is None else pole
 
 
 def _lc_arrival_index(cfg, guard_ui: float) -> int | None:
@@ -44,25 +63,26 @@ def _lc_arrival_index(cfg, guard_ui: float) -> int | None:
 def test_causal(bundled):
     """Nothing arrives before the line's LC delay. The through pulse starts at
     the delay itself (the 1-UI symbol starts at t = 0), so it is probed up to
-    1/8 UI before it: 8.8e-4 of the main cursor at most today (band-edge
-    ripple), 2 % one whole UI early with the 0.11 non-causal line. Until the
-    seventh health check the guard was a whole UI, and the advanced
-    package's 2 mm line (0.31 UI of delay) was skipped -- its causality was
-    never probed (now 6.5e-4). The crosstalk pulses keep the 1-UI guard: the
+    1/8 UI before it: 8.8e-4 of the main cursor at most with a flat front
+    end (band-edge ripple), 2.1e-4 with the bundled pole; 2 % one whole UI
+    early with the 0.11 non-causal line. Until the seventh health check the
+    guard was a whole UI, and the advanced package's 2 mm line (0.31 UI of
+    delay) was skipped -- its causality was never probed (now 6.5e-4 flat,
+    2.1e-4 bundled). The crosstalk pulses keep the 1-UI guard: the
     coupled-line estimate puts the faster mode tau_d ahead of the mean delay,
-    a real early arrival (7.6e-3 / 8.4e-3 of their peak at 1/8 UI, 9.6e-4 at
-    1 UI)."""
+    a real early arrival (7.6e-3 / 8.4e-3 of their peak at 1/8 UI; at 1 UI
+    9.6e-4 flat, 2.7e-4 bundled)."""
     cfg, r = bundled
     n = _lc_arrival_index(cfg, 1 / 8)
     if n is None:
         pytest.skip("a Touchstone channel: no analytic delay to measure against")
     assert n > 0, n                                         # every analytic line, the 2 mm one included
-    assert np.max(np.abs(r.pulse.y[:n])) < 0.002 * r.main_amplitude
+    assert np.max(np.abs(r.pulse.y[:n])) < _bound(cfg, 5e-4, 2e-3) * r.main_amplitude
     n_xt = _lc_arrival_index(cfg, 1.0)
     for key, w in (r.xtalk_pulses or {}).items():
         if key == "next" or n_xt <= 0:
             continue                       # near-end crosstalk arrives without the line's delay
-        assert np.max(np.abs(w.y[:n_xt])) < 0.006 * max(float(np.max(np.abs(w.y))), 1e-30), key
+        assert np.max(np.abs(w.y[:n_xt])) < _bound(cfg, 6e-4, 2e-3) * max(float(np.max(np.abs(w.y))), 1e-30), key
 
 
 def test_passive_and_real_at_dc(bundled):
@@ -77,17 +97,21 @@ def test_passive_and_real_at_dc(bundled):
 def test_grid_top_leaves_nothing_to_ring(bundled):
     """The waveform grid's top frequency osr x f_N cuts the response off: what
     is left there rings the pulse (0.58 at 4 GT/s on the 32x grid before phase
-    12). Bundled configs: 0.076 at most (the 2 mm advanced line)."""
-    _cfg, r = bundled
-    assert r.grid_top_response < 0.15
+    12). With a flat front end 0.081 at most (the 2 mm advanced line; 0.027
+    on the standard package); with the bundled pole 0.0050 and 0.0017."""
+    cfg, r = bundled
+    assert r.grid_top_response < _bound(cfg, 0.012, 0.15)
 
 
 def test_pulse_window_holds_the_tail(bundled):
     """The FFT window is circular: what the pulse still holds at its end
-    wraps onto its start. 6.3e-4 of the main cursor at most today."""
+    wraps onto its start. 1.8e-4 of the main cursor at most with a flat
+    front end, 6.0e-5 with the bundled pole (both on the 2 mm advanced line;
+    the 6.3e-4 quoted here since phase 13 is not what the pulses give now,
+    and the 2e-3 bound was 11 times above the flat value)."""
     cfg, r = bundled
     osr = cfg.sim.osr
-    assert np.max(np.abs(r.pulse.y[-2 * osr:])) < 2e-3 * r.main_amplitude
+    assert np.max(np.abs(r.pulse.y[-2 * osr:])) < _bound(cfg, 1.5e-4, 4e-4) * r.main_amplitude
 
 
 def test_baud_samples_sum_to_dc(bundled):

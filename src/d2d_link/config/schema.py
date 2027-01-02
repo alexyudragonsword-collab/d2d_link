@@ -464,7 +464,7 @@ class RxConfig:
     noise_rms_v: float = 2.0e-3            # Gaussian noise [V RMS]; see noise_at
     noise_at: Literal["sampler", "input"] = "sampler"
     bw_hz: Optional[float] = None          # front-end -3 dB bandwidth on the data path [Hz]; None = flat (the bundled
-                                           # configs state 2 f_N, the rx_bw_over_nyquist preset, source: model; 0.20.0)
+                                           # configs state 32 GHz, the rx_bw_hz preset, source: model; 0.20.0)
     ctle: CtleConfig = field(default_factory=CtleConfig)
     sampling_phase_ui: Optional[float] = None   # None = the bathtub minimum (eye-centred tracker)
     vref_offset_v: float = 0.0             # decision threshold offset from mid-swing
