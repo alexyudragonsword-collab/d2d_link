@@ -143,7 +143,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
-      checks: read            # tools/fingerprint_base.py reads the previous head's check runs
+      actions: read           # tools/fingerprint_base.py asks whether this branch's push run judged the previous head
     steps:
       - uses: actions/checkout@v4
         with:
@@ -157,7 +157,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[touchstone,plot,test]"
       - name: Record the head
-        # --fail-on-skip: a case left out for a missing backend makes both sides smaller and still equal
+        # --fail-on-skip: a case left out for a missing backend, or one that raises, makes both sides
+        # smaller and still equal (206 values instead of 4830 read "bit-identical", tenth health check)
         run: python tools/fingerprint.py record head.json --fail-on-skip
       - name: Pick the base
         id: base
@@ -165,8 +166,11 @@ jobs:
         # pushed-over head included; no base at all is an error, never a skip. What no test runs is
         # fingerprint_walk.record_at (a worktree, pip install -e, the recorder): this job is its test
         # The event's fields reach the shell through the environment: pasted into the command line, a
-        # branch named x";echo${IFS}INJECTED;" ran (ninth health check). GH_TOKEN lets the tool ask
-        # whether the previous head was judged at all (a [skip ci] push starts no workflow).
+        # branch named x";echo${IFS}INJECTED;" ran (ninth health check). GH_TOKEN and --slug let the tool
+        # ask whether the previous head was judged: a push run of this branch whose job reached the step
+        # named Compare below (a [skip ci] push starts no workflow; a run in progress, a cancelled one, one
+        # that died installing, another branch's and a manual one are not verdicts). On main, no answer is
+        # an error. tests/test_fingerprint.py holds this job to the names the tool looks for.
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
