@@ -180,11 +180,10 @@ def test_the_flat_row_reruns_its_design_side():
 
 
 def test_the_report_says_which_front_end_the_verdict_rests_on():
-    """The Receiver line of the budget report and of the GUI's results page:
-    the bundled bandwidth with the word that it is an estimate, another
-    bandwidth as the config's own, none as the idealisation it is."""
-    from d2d_link.gui.app import _receiver_text
-
+    """The Receiver line of the budget report: the bundled bandwidth with
+    the word that it is an estimate, another bandwidth as the config's own,
+    none as the idealisation it is. The GUI's results page builds its line
+    from the same words (``tests/test_gui.py``, which needs dash)."""
     x1 = load_config(X1)
     small = R(x1, sim=R(x1.sim, stat_phase_points=16))
     cases = {"bundled": (small, "Front end 32 GHz first-order (a model estimate, not a specification value)"),
@@ -196,8 +195,6 @@ def test_the_report_says_which_front_end_the_verdict_rests_on():
         line = next(ln for ln in to_markdown(rep).splitlines() if ln.startswith("Front end"))
         assert line.startswith(text), (name, line)
         assert ("estimate" in line) == (name == "bundled") and ("flat" in line) == (name == "flat"), (name, line)
-        gui = _receiver_text(rep)
-        assert gui.startswith(text), (name, gui)
 
 
 def test_engines_agree_with_a_ctle_behind_the_front_end():
