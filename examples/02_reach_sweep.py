@@ -5,7 +5,9 @@ table's reach. For every length the statistical engine reports the insertion
 loss, the eye height and width at the target BER (1e-15 at 32 GT/s since 0.17.0;
 1e-27 before) and the BER at the eye centre;
 the reach is the last length at which the eye still clears both eye-mask
-targets and the BER target. It is compared with the table's figure for the
+targets and the BER target -- found in 1 mm steps between the last 5 mm row
+that passes and the first that fails (until 0.20.2 the 5 mm row itself was
+reported: 40 mm where the link reaches 44). It is compared with the table's figure for the
 package (``standard.reach_mm``, source: spec since 0.16.1) -- a factor of two either way
 means the model or the targets are wrong, and cairn/LOG.md must say which.
 """
@@ -29,15 +31,29 @@ print(f"{'length [mm]':>11s} {'IL@Nyq [dB]':>12s} {'eye height [mV]':>16s} {'eye
       f"{'log10 BER':>14s} {'margin EH [mV]':>15s} {'pass':>5s}")
 last_pass = None
 rows = []
-for L in lengths:
+
+
+def row(L: float) -> bool:
     c = dataclasses.replace(cfg, channel=dataclasses.replace(cfg.channel, length_mm=float(L)))
     s = run_statistical(c)
-    ok = s.passes
-    if ok:
-        last_pass = L
-    rows.append((L, s.extras["insertion_loss_nyquist_db"], s.eye_height_v, s.eye_width_ui, s.ber, ok))
+    rows.append((L, s.extras["insertion_loss_nyquist_db"], s.eye_height_v, s.eye_width_ui, s.ber, s.passes))
     print(f"{L:11.0f} {s.extras['insertion_loss_nyquist_db']:12.2f} {1e3 * s.eye_height_v:16.1f} "
-          f"{s.eye_width_ui:15.3f} {s.log10_ber:14.1f} {s.eye_height_margin_mv:15.1f} {'yes' if ok else 'no':>5s}")
+          f"{s.eye_width_ui:15.3f} {s.log10_ber:14.1f} {s.eye_height_margin_mv:15.1f} {'yes' if s.passes else 'no':>5s}")
+    return s.passes
+
+
+for L in lengths:
+    if row(L):
+        last_pass = L
+step = float(lengths[1] - lengths[0])
+if last_pass is not None and last_pass < lengths[-1]:
+    # the 5 mm grid brackets the reach; the number is read in 1 mm steps inside the bracket
+    print(f"in 1 mm steps between {last_pass:.0f} and {last_pass + step:.0f} mm:")
+    for L in np.arange(last_pass + 1.0, last_pass + step, 1.0):
+        if not row(L):
+            break
+        last_pass = L
+    rows.sort()
 
 targets = run_statistical(cfg).targets
 eh_t, ber_t = targets["eye_height_mv"], targets["ber"]

@@ -34,7 +34,7 @@ def test_chunking_does_not_change_the_result():
     small = dataclasses.replace(base, sim=dataclasses.replace(base.sim, chunk_symbols=7_000))
     b = run_time(small, phase_ui=-0.02)
     assert a.n_errors == b.n_errors and a.n_errors > 20
-    assert np.allclose(a.samples, b.samples, atol=1e-9)   # the FFT's rounding differs per block size
+    assert np.allclose(a.samples, b.samples, rtol=0.0, atol=1e-9)   # the FFT's rounding differs per block size
 
 
 def test_sampler_sees_the_budgeted_jitter():
@@ -63,12 +63,12 @@ def test_samples_mode_is_the_waveform_path_without_the_waveform():
     a = run_time(cfg, phase_ui=-0.02)
     b = run_time(cfg, phase_ui=-0.02, mode="samples")
     assert a.n_errors == b.n_errors > 50 and b.extras["mode"] == "samples"
-    assert np.allclose(a.samples, b.samples, atol=1e-9) and b.eye_traces.shape == (0, cfg.sim.osr + 1)
+    assert np.allclose(a.samples, b.samples, rtol=0.0, atol=1e-9) and b.eye_traces.shape == (0, cfg.sim.osr + 1)
     assert b.jitter_rms_s == a.jitter_rms_s and b.extras["n_cursors_used"] >= 100
     # the config field drives run_link too, and the chunk size does not matter
     c = dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, time_mode="samples", chunk_symbols=7_000))
     d = run_time(c, phase_ui=-0.02)
-    assert d.n_errors == a.n_errors and np.allclose(d.samples, a.samples, atol=1e-9)
+    assert d.n_errors == a.n_errors and np.allclose(d.samples, a.samples, rtol=0.0, atol=1e-9)
 
 
 def test_samples_mode_with_aggressors_and_a_cursor_floor():
@@ -85,7 +85,7 @@ def test_samples_mode_with_aggressors_and_a_cursor_floor():
     wave = run_link(cfg)
     samp = run_link(dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, time_mode="samples")))
     assert [t.n_errors for t in wave.time] == [t.n_errors for t in samp.time]
-    assert all(np.allclose(w.samples, s.samples, atol=1e-9) for w, s in zip(wave.time, samp.time))
+    assert all(np.allclose(w.samples, s.samples, rtol=0.0, atol=1e-9) for w, s in zip(wave.time, samp.time))
     short = LinkConfig(package=PackageConfig(kind="advanced"), channel=ChannelConfig(length_mm=2.0),
                        rx=RxConfig(noise_rms_v=0.05), clocking=ClockingConfig(pll_profile=PROFILE, data_path_rj_s=1e-12),
                        sim=SimConfig(n_symbols=50_000, time_cursor_floor=1e-4))
