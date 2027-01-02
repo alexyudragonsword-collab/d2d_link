@@ -12,6 +12,11 @@ length [mm]  IL@Nyq [dB]  eye height [mV]  eye width [UI]      log10 BER  margin
          50        -5.50            115.9           0.607         -121.0            75.9    no
          55        -6.05            100.3           0.564         -100.1            60.3    no
          60        -6.60             85.7           0.516          -82.2            45.7    no
+in 1 mm steps between 40 and 45 mm:
+         41        -4.51            146.3           0.672         -169.3           106.3   yes
+         42        -4.62            142.7           0.665         -163.0           102.7   yes
+         43        -4.73            139.2           0.659         -157.0            99.2   yes
+         44        -4.84            135.8           0.652         -151.3            95.8   yes
 
-model reach: 40 mm is the last length that clears eye height 40 mV (source: spec), eye width and BER 1e-15 (source: spec); table reach 25 mm -> ratio 1.60x  (within 2x)
+model reach: 44 mm is the last length that clears eye height 40 mV (source: spec), eye width and BER 1e-15 (source: spec); table reach 25 mm -> ratio 1.76x  (within 2x)
 wrote examples/output/02_reach_sweep.png

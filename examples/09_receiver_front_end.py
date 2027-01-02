@@ -47,6 +47,7 @@ from _common import CONFIGS, OUT, plt_or_none
 from d2d_link.channel.model import noise_shaping_gain
 from d2d_link.config import load_config
 from d2d_link.engine import run_link, run_statistical, run_time
+from d2d_link.spec import survey
 
 x1 = load_config(CONFIGS / "standard_32g_x1.yaml")
 f_n = x1.f_nyquist
@@ -80,9 +81,10 @@ print(f"  the flat front end is the idealisation of every version before 0.20.0;
       "(2 f_N, a model estimate) with the noise at the sampler\n")
 
 # ------------------------------------------------------------- 2. CTLE cost
-reach = dataclasses.replace(x1, channel=dataclasses.replace(x1.channel, length_mm=35.0))
-reach = with_rx(reach, bw_hz=32e9)
-print(f"CTLE at {reach.channel.length_mm:g} mm (the table reach x 1.4 of example 02), front end {reach.rx.bw_hz / 1e9:g} GHz:")
+reach = dataclasses.replace(x1, channel=dataclasses.replace(x1.channel, length_mm=35.0))     # the bundled front end, a longer line
+table_mm = survey("reach_mm", x1.package.kind).value
+print(f"CTLE at {reach.channel.length_mm:g} mm ({reach.channel.length_mm / table_mm:g} x the table reach of {table_mm:g} mm), "
+      f"front end {reach.rx.bw_hz / 1e9:g} GHz:")
 print(f"{'CTLE peak':>10s} {'noise gain':>11s} {'at sampler: eye':>22s} {'at input: eye':>22s}")
 ctle_rows = []
 for pk in (0.0, 1.0, 2.0, 4.0, 6.0):

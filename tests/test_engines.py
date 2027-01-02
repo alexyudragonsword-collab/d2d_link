@@ -4,6 +4,7 @@ under LTI + Gaussian noise wherever it can count errors."""
 import dataclasses
 import math
 
+import pytest
 
 from conftest import PROFILE, REPO
 from d2d_link.config import ChannelConfig, ClockingConfig, LinkConfig, RxConfig, SimConfig, load_config
@@ -67,25 +68,36 @@ def test_reach_is_within_2x_of_the_survey():
     """The brief's acceptance: the reach of the milestone-1 link is within 2x
     of the package's table reach (25 mm). With the bundled tree, at the 32
     GT/s raw BER 1e-15 and the 0.65 UI tier (0.17.0) the last passing length
-    is 40 mm -- 1.60x (example 02), since 0.20.0 gave the bundled configs a
-    32 GHz front-end pole. With the flat front end it was 50 mm, exactly
-    2.00x and on the criterion's edge: the idealisation was worth 10 mm of
-    reach. Until the seventh health check this ran an ideal tree on a
-    10..60 mm grid that skipped 50 mm and could not see that edge; 0.13's
-    docstring (0.75 UI, no length passes) had outlived two target changes."""
+    is 44 mm -- 1.76x (example 02): 0.6517 UI there, 0.6447 at 45 mm, since
+    0.20.0 gave the bundled configs a 32 GHz front-end pole. With the flat
+    front end it was 51 mm (0.6533 UI; 52 mm 0.6458), 2.04x: just outside
+    the band, and the idealisation was worth 7 mm of reach.
+
+    Until the tenth health check this test and example 02 read the reach off
+    a 5 mm grid -- 40 mm and 1.60x, flat 50 mm and "exactly 2.00x, on the
+    criterion's edge" -- and asserted ``40.0 / reach == 1.6``, a constant
+    that no engine could fail. Until the seventh it ran an ideal tree on a
+    10..60 mm grid that skipped 50 mm; 0.13's docstring (0.75 UI, no length
+    passes) had outlived two target changes."""
     from d2d_link.spec import survey
 
     cfg = load_config(REPO / "configs" / "standard_32g_x1.yaml")
     cfg = dataclasses.replace(cfg, sim=dataclasses.replace(cfg.sim, stat_phase_points=16))
     reach = survey("reach_mm", cfg.package.kind).value
-    verdict = {length: run_statistical(dataclasses.replace(cfg, channel=dataclasses.replace(cfg.channel, length_mm=length))).passes
-               for length in (40.0, 45.0)}
-    assert verdict == {40.0: True, 45.0: False}, verdict
-    assert 0.5 <= 40.0 / reach == 1.6 <= 2.0
+
+    def last_passing(base, lengths):
+        width = {length: run_statistical(dataclasses.replace(base, channel=dataclasses.replace(base.channel, length_mm=length)))
+                 for length in lengths}
+        ok = [length for length in lengths if width[length].passes]
+        assert ok and ok == list(lengths[:len(ok)]), {k: v.passes for k, v in width.items()}      # passes up to a length, then fails
+        return ok[-1], width
+
+    model, width = last_passing(cfg, (40.0, 43.0, 44.0, 45.0, 46.0))
+    assert model == 44.0 and 0.5 <= model / reach <= 2.0 and model / reach == pytest.approx(1.76)
+    assert width[44.0].eye_width_ui == pytest.approx(0.6517, abs=5e-4) and width[45.0].eye_width_ui == pytest.approx(0.6447, abs=5e-4)
     flat = dataclasses.replace(cfg, rx=dataclasses.replace(cfg.rx, bw_hz=None))
-    verdict = {length: run_statistical(dataclasses.replace(flat, channel=dataclasses.replace(flat.channel, length_mm=length))).passes
-               for length in (50.0, 55.0)}
-    assert verdict == {50.0: True, 55.0: False}, verdict            # what the flat front end claimed: 2.00x, on the edge
+    ideal, _ = last_passing(flat, (50.0, 51.0, 52.0))
+    assert ideal == 51.0 and ideal / reach == pytest.approx(2.04)          # what the flat front end claimed: just past 2x
 
 
 def test_one_in_a_million_point_within_2x():

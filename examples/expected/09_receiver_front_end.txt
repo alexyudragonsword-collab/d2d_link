@@ -7,7 +7,7 @@ x1 standard package, 25 mm, 32 GT/s, noise 3 mV, Tx pole 60 GHz, clock tree 20 G
         16 GHz      149.4          162.6 mV / 0.683 UI          3.76 mV   153.4 mV / 0.665 UI
   the flat front end is the idealisation of every version before 0.20.0; the bundled configs now carry 32 GHz (2 f_N, a model estimate) with the noise at the sampler
 
-CTLE at 35 mm (the table reach x 1.4 of example 02), front end 32 GHz:
+CTLE at 35 mm (1.4 x the table reach of 25 mm), front end 32 GHz:
  CTLE peak  noise gain        at sampler: eye          at input: eye
         0        1.772        168.4 mV / 0.707        139.2 mV / 0.660
         1        1.323        169.8 mV / 0.694        157.9 mV / 0.675
