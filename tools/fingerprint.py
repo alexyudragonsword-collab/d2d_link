@@ -21,7 +21,12 @@ sides in one environment.
 ``compare`` prints every differing value and exits 1 if there is one. A change
 meant to move numbers (a fix) should move only the ones it explains; list
 them in the PR. Both commands also list the entries that raised instead of
-recording values: two sides failing the same way compare equal.
+recording values: two sides failing the same way compare equal. So does a case
+left out for a missing optional backend. ``record --fail-on-skip`` (CI, and
+any recording meant as proof) exits 1 on either: with every PLL-profile link
+raising on both sides a recording held 206 values instead of 4830 and the
+comparison read "bit-identical" (tenth health check; the way in is a
+dependency upgrade, ``pyproject`` pins lower bounds only).
 """
 
 from __future__ import annotations
@@ -326,7 +331,8 @@ def main(argv=None) -> int:
     rec.add_argument("out", type=Path)
     rec.add_argument("--no-synthetic", action="store_true", help="bundled configs only")
     rec.add_argument("--fail-on-skip", action="store_true",
-                     help="exit 1 when a case is left out for a missing optional backend (CI installs them all)")
+                     help="exit 1 when the recording is smaller than it should be: a case left out for a missing "
+                          "optional backend (CI installs them all), or an entry that raised")
     cmp_ = sub.add_parser("compare", help="diff two fingerprints; exit 1 on any difference")
     cmp_.add_argument("a", type=Path)
     cmp_.add_argument("b", type=Path)
@@ -341,11 +347,16 @@ def main(argv=None) -> int:
         args.out.write_text(json.dumps(fp, indent=1, sort_keys=True))
         n, _ = compare(fp, fp)
         print(f"recorded {n} values to {args.out} in {time.time() - t0:.0f} s")
-        for line in raised(fp):
-            print(f"  raised: {line}")
+        bad = raised(fp)
+        for line in bad:
+            print(f"  raised: {line} -- this recording holds an error where the case's values should be")
         for line in SKIPPED:
             print(f"  skipped: {line} -- this recording holds fewer values than one made where it is installed")
-        return 1 if SKIPPED and args.fail_on_skip else 0
+        if args.fail_on_skip and (bad or SKIPPED):
+            print(f"error: {len(bad)} entries raised and {len(SKIPPED)} cases were skipped: two such recordings compare "
+                  "equal and prove nothing")
+            return 1
+        return 0
 
     a = json.loads(args.a.read_text())
     b = json.loads(args.b.read_text())

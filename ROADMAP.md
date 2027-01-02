@@ -7,7 +7,7 @@
 
 ---
 
-> 编号不重排:旧编号被代码注释、测试与 LOG 引用。P2 #1 做完已删;**P2 #4 被重用过**:先后是第五、第六次体检的余项(都已做完),现在是「main 没有分支保护」(第七次体检),旧文字里的「P2 #4」按日期辨认;P2 #5(第八次体检余项)0.19.4 做完已删;P2 #0(原题「性能」,后来只剩块缝一项)0.19.6 做完已删;P2 #8、P3 #6 是第九次体检没做的两组(A 组 0.19.7、B 组即 P2 #7 0.19.8 做完已删);P2 #2(接收前端带宽写进配置)0.20.0 做完已删,它留下的一项是 P3 #7;P2 #9、P3 #9、P3 #10 是第十次体检没做的几组(A 组 0.20.1、B 组即 P1 #5 与 P3 #8 0.20.2 做完已删);P3 #5 仍在 `tools/example_drift.py` 里被引用。
+> 编号不重排:旧编号被代码注释、测试与 LOG 引用。P2 #1 做完已删;**P2 #4 被重用过**:先后是第五、第六次体检的余项(都已做完),现在是「main 没有分支保护」(第七次体检),旧文字里的「P2 #4」按日期辨认;P2 #5(第八次体检余项)0.19.4 做完已删;P2 #0(原题「性能」,后来只剩块缝一项)0.19.6 做完已删;P2 #8、P3 #6 是第九次体检没做的两组(A 组 0.19.7、B 组即 P2 #7 0.19.8 做完已删);P2 #2(接收前端带宽写进配置)0.20.0 做完已删,它留下的一项是 P3 #7;P3 #9、P3 #10 是第十次体检没做的两组(A 组 0.20.1、B 组即 P1 #5 与 P3 #8 0.20.2、C 组即 P2 #9 0.20.3 做完已删;C 组留下的两项记在 P2 #4 与 P3 #11);P3 #5 仍在 `tools/example_drift.py` 里被引用。
 
 ## P1 — 结论的可信度
 
@@ -60,25 +60,12 @@
    同组较小的:有本地 PLL 时发端时序图案整份返回、不过跟踪器(`forwarded.py` 的 `sampling_dcd_ui` / `tx_pattern_at_sampler_ui`;跟踪 2 MHz 时 0.04000 对 0.04001 UI,2 GHz 时对 0.03711,偏悲观);
    `statistical.py` 的 `self.dcd_ui` 没人读且 QDR 下是已推翻的数;`off_table_qdr` 用精确浮点相等(32.00000000001 GT/s 会报「只列在 24 与 32」);`report.py` 把不起作用的确定性偏移旋钮也列进敏感度(每个白跑两遍链路);恰在 fs/2 的杂散合成结果随运行变(无配置校验)。
 
-9. **CI 指纹守卫选基准的洞**(第十次体检 C 组,未修;PR 路径与逐提交比对的算术查过没问题,日常的「PR + 合并提交」不受影响)。在临时仓库里驱动
-   `fingerprint_base.pick` + `fingerprint_walk.settle` 复现:
-   - **结论只按提交和 job 名查**(`verdict_from_github`):同一提交上别的运行也算 main 的结论,而它可能什么都没判 —— 手动触发(只比 HEAD 与第一父提交)、
-     另一个分支或 tag 指到同一提交(范围为空)。两次没起工作流的合并之后手动触发一次:下一次推送全绿,第一个 PR 里未标记的动数没人判。
-     真实仓库里 4e7abb4、6789810、0cbd4e9 各挂两个分支的 `fingerprint` 运行。改法:问 `actions/runs?head_sha=…&event=push&branch=<本分支>`(要 `actions: read`)。
-   - **还在跑的运行算有结论**(`PENDING`):它之后被取消,那段范围永远没人判。**`failure` 一律算判过**:安装或录制就挂掉的 job 也是 failure。
-   - **两边都报错的用例逐位相同**:`run_link` 对带 PLL profile 的链路都抛异常时录到 206 个值(应为 4830),`--fail-on-skip` 退出 0、比对「bit-identical」;
-     诱因是依赖升级(`pyproject` 只有下界)。改法:`raised(fp)` 非空时录制失败。
-   - **强推路径、没有 `before`、两个退路都不问基准判没判过**:强推 main 后合并基准直接当基准;往回 50 个提交没找到、或问到一半 GitHub 出错,
-     都是警告后放行(后一种工具已经知道上一个头没被判)。`tests/test_fingerprint.py` 把两个退路钉成了预期。
-   - **squash 合并 PR 绿、main 红**(仓库允许 squash,标题取 PR 标题、标记落进正文),事后无从补标记。要么关掉 squash,要么让 PR 运行查标题。
-   - 较小的:`subject_of` 会剥掉手写的以 Merge 开头的标题里的标记(误红);三个以上合并基准时 git 自己的干净合并也要标记(只在 docstring 里);
-     `Revert "…(numbers-move…)"` 与 `fixup!` 继承标记,文档没写;`verdict_from_github` 没有任何测试,`ci.yml` 去掉 `--slug` / `checks: read` /
-     `--fail-on-skip` 也没有测试能发现;`tests/test_vendor_check.py::SIBLINGS` 找小写的 `halo_serdes`,本地两条测试因此跳过。
-   复现脚本当时在 `/tmp/…/hc10_c/`(`e1.py`–`e12.py`、`mut.py`),未留存;上面每条按描述可重建。
-
 4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
    main 打开「Require status checks」(ci 的 fingerprint、test、vendor-drift 与 examples-full),并禁止 force-push。
+   **同一处还要关掉 squash 合并**(第十次体检 C 组):`gh api repos/alexyudragonsword-collab/d2d_link --jq .allow_squash_merge` → `true`,标题取
+   `COMMIT_OR_PR_TITLE`。squash 之后 PR 里带标记的提交不在了,main 的 push 运行对着 PR 标题判:动了数而标题没带标记就红,PR 运行却是绿的,事后无从补标记。
+   只留 merge commit(rebase 合并保留各提交的标题,也可以留)。代码里没有加「PR 运行查标题」:标题改了不触发重跑,重跑读到的还是旧标题。
 
 ## P3 — 能力扩展
 
@@ -115,10 +102,16 @@
    文件仍判 verbatim 而函数返回 1.5 / 3.0 不同;`_classify` 丢掉以 `+++` / `---` 开头的 diff 行,新增一行 `++__import__('os').system(…)` 判 adapted;
    import 行不受哈希约束(`from numpy import cumsum as trapezoid` 判 adapted);`unchecked()` 不报指向目录的符号链接、`__pycache__` 下的文件、悬空链接;
    名为 `dir.py` 的目录让 `check()` 抛 `IsADirectoryError`。`_is_import` 本身按设计工作。
+   另:`tools/vendor_check.py` 的 `DEFAULT_SIBLING_ROOT = "/home/user"` 是一台机器的路径(0.20.3 只改了测试里同类的两条,现在按 `<上级目录>/*/<库名>` 找)。
 
 10. **敏感性表里「估计」有两种标法**(第十次体检,要先定口径):前端带宽等于预设时标 `model`(0.20.0),而 bundled 配置同样照抄预设、同样有测试守着的
    时钟路径抖动(`data_path_rj_s` 等,0.13.11 起是 `source: model` 预设)仍标 `config`(`report.py` 的 `sensitivity_knobs`);GUI 抽屉里 `rx.bw_hz` 的来源
    标签是「yaml」(`gui/state.py`)。统一成「等于预设即 `model`」会改示例 13 的来源一列与几处文档的计数。
+
+11. **指纹守卫:比对步骤里崩掉的红也算结论**(第十次体检 C 组留下,0.20.3 未改):结论 = 本分支 push 运行的 `fingerprint` job 的 `Compare` 步骤
+   结束为 success 或 failure。步骤里 `fingerprint_walk.record_at` 装包或录制失败(不是判出来的红)同样是 failure,API 上分不出来,
+   下一次推送会把它当基准。它是红的、就红在判的那一步,重跑会换掉;要分开得让走查用不同的退出码并多一个步骤。
+   同类的小项:父提交有三个以上合并基的合并,git 自己的干净合并也要带标记(0.20.3 起报错信息里写明;没有实现多基的逐对合并)。
 
 ## 边界(有意不做)
 

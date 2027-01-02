@@ -4,7 +4,10 @@ The CI fingerprint job compares the range's base with its head. A range whose
 fingerprint moved is settled here, commit by commit:
 
 - a commit whose SUBJECT carries the marker may move numbers and is not
-  judged;
+  judged. The marker is a declaration, and it travels with the subject:
+  ``Revert "... (numbers-move: ...)"`` carries it (a revert of a move is a
+  move), and so does ``fixup! ... (numbers-move: ...)``, which is not judged
+  either -- squash fixups before pushing;
 - an unmarked commit is judged against its OWN parent: its fingerprint must
   equal the parent's (each recorded in a worktree with its own code);
 - an unmarked MERGE is judged against the three-way merge of its parents'
@@ -13,7 +16,9 @@ fingerprint moved is settled here, commit by commit:
   merged first, as git does; 0.19.8). A merge that brings a
   value of its own (a conflict resolved by hand), drops one side's move, or
   joins two different moves of the same value fails unless its subject is
-  marked (0.19.3; merges were not judged at all before);
+  marked (0.19.3; merges were not judged at all before). With no merge base,
+  or with three or more, every side counts as having changed everything:
+  such a merge needs the marker whatever it did, and the error says so;
 - more than ``--max-walk`` commits to judge fails: mark every commit that
   moves numbers, or split the range.
 
@@ -30,7 +35,10 @@ commit's SUBJECT: the message's first line, minus the branch names of a
 default merge subject (``subject_of``). The body does not count, so quoting
 it in prose does not mark a commit. There is no other waiver: the PR label ``numbers-move``
 waived the pull-request run only and left main red after the merge (eighth
-health check), and is not read since 0.19.3.
+health check), and is not read since 0.19.3. A SQUASH merge takes the pull
+request's title for its subject: the marked commits inside it are gone, so
+a squashed PR that moves numbers is green as a PR and red on main unless
+its title carries the marker -- merge with a merge commit.
 
 Not judged: a range whose two ends are bit-identical is not walked, so a merge
 of main into a feature branch that drops main's move passes that branch's own
@@ -115,6 +123,9 @@ def tree(sha: str, cwd: Path = REPO) -> str:
     return git("rev-parse", f"{sha}^{{tree}}", cwd=cwd).strip()
 
 
+_MERGE_WORDS = frozenset({"branch", "branches", "tag", "tags", "commit", "commits", "remote-tracking", "and"})
+
+
 def subject_of(message: str) -> str:
     """The text a marker is looked for in: the message's FIRST LINE, minus
     the names git and GitHub put into a merge's default subject.
@@ -127,10 +138,28 @@ def subject_of(message: str) -> str:
     name nobody wrote as one (both: ninth health check)."""
     lines = message.splitlines()
     first = lines[0] if lines else ""
-    if first.startswith("Merge "):
-        first = re.sub(r"'[^']*'", "''", first)                                   # Merge branch 'x' / tag 'x' / commit 'x'
-        first = re.sub(r"\b(from|of|into) \S+", r"\1", first)                    # ... from owner/branch, of <url>, into <branch>
-    return first
+    if not first.startswith("Merge "):
+        return first
+    # Only the DEFAULT subject's own words are dropped, from the front, word by word; whatever follows is
+    # text somebody wrote. 0.19.8 removed every quoted span and every word after from / of / into anywhere
+    # in the line, and a hand-written "Merge the PLL's retune (numbers-move: x5's lanes)" lost its marker
+    # between two apostrophes (tenth health check: a false red). A ref name holds no space, so a name is
+    # one word: the one that starts with a quote, or follows from / of / into.
+    words = first.split(" ")[1:]
+    i = 0
+    if len(words) >= 5 and words[:2] == ["pull", "request"] and re.fullmatch(r"#\d+", words[2]) and words[3] == "from":
+        i = 5                                                                      # Merge pull request #7 from owner/branch
+    elif words and "://" in words[0]:
+        i = 1                                                                      # Merge <url> (git pull <url>)
+    while i < len(words):
+        w = words[i]
+        if w in _MERGE_WORDS or w.startswith("'"):                                 # branch 'x', tags 'a', 'b' and 'c'
+            i += 1
+        elif w in ("of", "into") and i and i + 1 < len(words):                     # ... of <url>; ... into <branch>
+            i += 2
+        else:
+            break
+    return " ".join(["Merge", *words[i:]])
 
 
 def marked(sha: str, cwd: Path = REPO) -> bool:
@@ -306,9 +335,17 @@ def settle(base: str, base_fp: dict, head_fp: dict, max_walk: int, recorder=reco
         if moved:
             bad = True
             shown = ", ".join(moved[:3]) + (f" and {len(moved) - 3} more" if len(moved) > 3 else "")
+            hint = ""
+            if merge:
+                hint = (" (a merge that changes a value itself, drops one side's move or joins two moves of the "
+                        "same value says so in its subject)")
+                n_bases = len(bases(ups[s]))
+                if n_bases != 1 and origin_of(ups[s]) is None:
+                    # only a docstring said this until 0.20.3: git's own clean merge fails here too
+                    hint = (f" (its parents have {n_bases or 'no'} merge bases: every side counts as having changed "
+                            "everything, so this merge says so in its subject whatever it did)")
             msgs.append(f"error: {s[:7]} moved {len(moved)} values without the numbers-move marker in its subject"
-                        + (" (a merge that changes a value itself, drops one side's move or joins two moves of the "
-                           "same value says so in its subject)" if merge else "") + f": {shown}")
+                        + hint + f": {shown}")
     return not bad, msgs
 
 

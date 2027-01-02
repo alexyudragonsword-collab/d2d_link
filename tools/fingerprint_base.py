@@ -7,31 +7,42 @@ them is what this run answers for:
 
 - pull request: the PR's base commit;
 - push, the previous head an ancestor of the new one: the previous head --
-  if the fingerprint job gave a verdict on it. GitHub starts no workflow for
-  a push whose head commit says ``[skip ci]``; that push's commits were never
-  judged, and the next push started from its head. With ``--slug`` the tool
-  asks GitHub (``gh api .../check-runs``) and walks back along first parents
-  to the nearest commit that has a verdict (success or failure, or a run on
-  its way); on a branch the walk ends at main and the branch is judged afresh
-  from its merge base. When GitHub cannot be asked it says so and uses the
-  previous head (0.19.8, ninth health check);
+  if the fingerprint job JUDGED it (below). If not, the nearest first-parent
+  ancestor it judged; on a branch the walk ends at main and the branch is
+  judged afresh from its merge base;
 - push after a force-push (the previous head is not an ancestor, or cannot
-  be fetched): on main the merge base of the old and the new head, so every
-  rewritten commit is in the range; on any other branch the branch is judged
-  afresh from its merge base with main;
+  be fetched): on main the merge base of the old and the new head -- or the
+  nearest judged ancestor of it -- so every rewritten commit is in the range;
+  on any other branch the branch is judged afresh from its merge base with
+  main;
 - first push of a branch (no previous head): the merge base with main; a
   branch that holds no commit of its own compares its head with the head's
-  first parent;
+  first parent (on main: the nearest judged commit from there back);
 - no base at all: an error, never a skip.
 
 On every branch but main the commits already on ``origin/main`` are not the
 push's to answer for (``exclude``): main's own runs judged them.
 
-Until 0.19.2 this was shell in ``ci.yml`` with no test. Two of its paths were
-wrong (eighth health check): after a force-push the old head was the base, so
-an unmarked commit that moved numbers went green once amended and pushed over
-itself (both ends had the same fingerprint), and going back to the parent
-commit went red with no commit to mark.
+JUDGED (``verdict_from_github``, with ``--slug``): a push run of THIS branch
+on that commit whose fingerprint job reached its compare step, green or red.
+Not a verdict: no run at all (GitHub starts none for a push whose head commit
+carries the skip-ci tag), a run still on its way (it may yet be cancelled), a
+cancelled run, a job that failed before it compared anything (install,
+recording), a run of another branch or a manual run on the same commit (its
+range was a different one, possibly empty). When GitHub cannot be asked, or
+nothing within ``MAX_BACK`` commits was judged: on main an error (re-run the
+job), on a branch the branch is judged afresh from its merge base with main.
+
+History: until 0.19.2 this was shell in ``ci.yml`` with no test, and two
+paths were wrong (eighth health check: after a force-push the old head was
+the base, so an unmarked commit that moved numbers went green once amended
+and pushed over itself; going back to the parent went red with no commit to
+mark). 0.19.8 asked GitHub whether the previous head was judged (ninth). The
+question was too loose (tenth health check, 0.20.3): any check run named
+``fingerprint`` on the commit counted -- another branch's, a manual run's, one
+in progress, one that died installing -- the force-push path never asked, and
+both ways out ("could not ask", "nothing within 50 commits") passed with a
+warning.
 
     python tools/fingerprint_base.py --event push --before SHA --ref refs/heads/x --github-output "$GITHUB_OUTPUT"
 """
@@ -42,11 +53,14 @@ import argparse
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
+from urllib.parse import quote
 
 REPO = Path(__file__).resolve().parent.parent
 ZERO = "0" * 40
 MAIN_REF = "refs/heads/main"
+HEADS = "refs/heads/"
 
 
 class NoBase(Exception):
@@ -67,65 +81,118 @@ def _merge_base(a: str, b: str, cwd: Path) -> str | None:
 
 
 MAX_BACK = 50
-PENDING = ("queued", "in_progress", "waiting", "requested", "pending")
 VERDICTS = ("success", "failure")
+WORKFLOW, JOB, STEP = "ci.yml", "fingerprint", "Compare"        # tests/test_fingerprint.py holds ci.yml to these
 
 
-def verdict_from_github(repo: str, check: str = "fingerprint"):
-    """``judged(sha)`` for ``pick``: did the ``check`` job give (or is it
-    about to give) a verdict on this commit? True / False, None when GitHub
-    cannot be asked (no ``gh``, no token, no network).
-
-    A verdict is a run that completed as success or failure, or one still on
-    its way. A cancelled, timed-out or skipped run is not one, and neither
-    is no run at all -- the case this exists for: GitHub starts no workflow
-    for a push whose head commit message carries ``[skip ci]`` (or ``[ci
-    skip]``, ``[no ci]``, ``[skip actions]``, ``[actions skip]``)."""
-    def judged(sha: str) -> bool | None:
+def _gh_api(path: str, tries: int = 3, pause: float = 2.0):
+    """``gh api <path>`` as parsed JSON; None when GitHub cannot be asked (no
+    ``gh``, no token, no permission, no network) after ``tries`` attempts."""
+    for k in range(tries):
         try:
-            r = subprocess.run(["gh", "api", f"repos/{repo}/commits/{sha}/check-runs?check_name={check}&per_page=100"],
-                               capture_output=True, text=True, timeout=60)
-            if r.returncode != 0:
-                return None
-            runs = json.loads(r.stdout).get("check_runs", [])
-        except (OSError, ValueError, subprocess.TimeoutExpired):
+            r = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=60)
+        except OSError:
+            return None                                          # no gh here: asking again will not find one
+        except subprocess.TimeoutExpired:
+            r = None
+        if r is not None and r.returncode == 0:
+            try:
+                return json.loads(r.stdout)
+            except ValueError:
+                pass
+        if k + 1 < tries:
+            time.sleep(pause * (k + 1))
+    return None
+
+
+def verdict_from_github(repo: str, branch: str, workflow: str = WORKFLOW, job: str = JOB, step: str = STEP, api=_gh_api):
+    """``judged(sha)`` for ``pick``: did the fingerprint job judge the range
+    that ended at this commit of ``branch``? True / False, None when GitHub
+    cannot be asked. ``judged.why[sha]`` says why not.
+
+    True needs all of: a run of ``workflow`` for a PUSH of THIS branch at
+    this commit, its ``job`` (latest attempt), and that job's ``step``
+    concluded as success or failure -- the step that compares. The first
+    version (0.19.8) asked for any check run named ``fingerprint`` on the
+    commit and took "on its way" and every failure for a verdict (tenth
+    health check): a manual run (it compares the head with its first parent
+    only), a run of another branch pointing at the same commit (its range
+    was empty), a run later cancelled and a job that died in ``pip install``
+    all passed for main's verdict, and the commits of the range they never
+    compared were never judged. A red compare step IS a verdict: the range
+    was judged and the red stays on that commit; if it did not count, one
+    unmarked move on main would keep every later push red."""
+    why: dict[str, str] = {}
+
+    def judged(sha: str) -> bool | None:
+        runs = api(f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={sha}&event=push"
+                   f"&branch={quote(branch, safe='')}&per_page=100")
+        if not isinstance(runs, dict):
+            why[sha] = "GitHub did not answer"
             return None
-        return any(c.get("status") in PENDING or c.get("conclusion") in VERDICTS for c in runs)
+        seen = []
+        for run in runs.get("workflow_runs") or []:
+            # the query filters; what it returns is checked all the same
+            if (run.get("head_sha"), run.get("event"), run.get("head_branch")) != (sha, "push", branch):
+                continue
+            jobs = api(f"repos/{repo}/actions/runs/{run.get('id')}/jobs?filter=latest&per_page=100")
+            if not isinstance(jobs, dict):
+                why[sha] = "GitHub did not answer"
+                return None
+            mine = [j for j in jobs.get("jobs") or [] if j.get("name") == job]
+            if not mine:
+                seen.append(f"its push run has no {job} job yet" if run.get("status") != "completed"
+                            else f"its push run ended ({run.get('conclusion')}) without a {job} job")
+            for j in mine:
+                steps = j.get("steps") or []
+                if any(s.get("name") == step and s.get("conclusion") in VERDICTS for s in steps):
+                    return True
+                if j.get("status") != "completed":
+                    seen.append("its push run has not finished (re-run this job once it has, if the range is too wide)")
+                    continue
+                failed = next((s.get("name") for s in steps if s.get("conclusion") == "failure"), None)
+                seen.append(f"its {job} job failed at \"{failed}\", before \"{step}\"" if failed
+                            else f"its {job} job ended ({j.get('conclusion')}) before \"{step}\"")
+        why[sha] = seen[-1] if seen else f"no push run of {branch} on it: a skip-ci push, or a commit that was never this branch's head"
+        return False
+
+    judged.why = why
     return judged
 
 
-def _last_judged(old: str, cwd: Path, judged, stop: str | None) -> tuple[str | None, int, str]:
-    """From the previous head back along first parents to the nearest commit
-    the fingerprint job gave a verdict on: ``(sha, commits stepped over,
-    why it stopped)``. ``sha`` is None when the walk reaches ``stop``
-    (main, on a branch) or a root; ``old`` itself when GitHub cannot be
-    asked or nothing is found within ``MAX_BACK``."""
-    sha = old
+def _last_judged(start: str, cwd: Path, judged, stop: str | None) -> tuple[str | None, int, str]:
+    """From ``start`` back along first parents to the nearest commit the
+    fingerprint job judged: ``(sha, commits stepped over, why it stopped)``.
+    ``sha`` is None unless the walk stopped for ``"found"``: it reached
+    ``stop`` (``"main"``, on a branch) or a root (``"root"``), GitHub could
+    not be asked (``"unknown"``), or nothing was found within ``MAX_BACK``
+    (``"limit"``)."""
+    sha = start
     for n in range(MAX_BACK):
         if stop is not None and _run("merge-base", "--is-ancestor", sha, stop, cwd=cwd).returncode == 0:
             return None, n, "main"
         v = judged(sha)
         if v is None:
-            return old, 0, "unknown"
+            return None, n, "unknown"
         if v:
             return sha, n, "found"
         parent = _sha(f"{sha}^", cwd)
         if parent is None:
             return None, n, "root"
         sha = parent
-    return old, 0, "limit"
+    return None, MAX_BACK, "limit"
 
 
 def pick(event: str, before: str = "", pr_base: str = "", ref: str = "", cwd: Path = REPO, main: str = "origin/main",
          fetch: bool = True, judged=None) -> tuple[str, str | None, list[str]]:
     """``(base sha, exclude ref or None, notes)``; raises ``NoBase``.
 
-    ``judged(sha)`` says whether the fingerprint job gave a verdict on a
-    commit (``verdict_from_github``). A push's base is its previous head
-    only if that head was judged: the range of a push whose workflow never
-    ran is folded into the next push's (ninth health check: an unmarked
-    commit that moved numbers, pushed with ``[skip ci]``, was never judged
-    -- the next push started from its head and read "bit-identical")."""
+    ``judged(sha)`` says whether the fingerprint job judged the range that
+    ended at a commit (``verdict_from_github``). A push's base is a commit
+    that was judged: the range of a push nobody judged is folded into this
+    one (ninth health check: an unmarked commit that moved numbers, pushed
+    with the skip-ci tag, was never judged -- the next push started from its
+    head and read "bit-identical"). Without ``judged`` nothing is asked."""
     head = _sha("HEAD", cwd)
     if head is None:
         raise NoBase("no HEAD to compare")
@@ -139,31 +206,48 @@ def pick(event: str, before: str = "", pr_base: str = "", ref: str = "", cwd: Pa
     if not on_main and _sha(main, cwd) is None:
         raise NoBase(f"{main} is not a commit here: the commits already on main cannot be told from this branch's own")
     notes: list[str] = []
+    afresh = f"the branch is judged afresh from its merge base with {main}"
+
+    def settled(start: str, what: str) -> str | None:
+        """``start`` if it was judged, else the nearest first-parent ancestor
+        that was. None on a branch whose walk ended at main or could not be
+        finished: the caller judges the branch afresh. On main a walk that
+        cannot be finished is an error -- both ways out passed with a
+        warning until 0.20.3, one of them after the tool had already learnt
+        that the previous head was not judged (tenth health check)."""
+        if judged is None:
+            return start
+        sha, n, end = _last_judged(start, cwd, judged, exclude)
+        reason = getattr(judged, "why", {}).get(start, "no push run of this branch judged it")
+        if end == "found":
+            if n:
+                notes.append(f"{what} {start[:7]} has no fingerprint verdict ({reason}); comparing with {sha[:7]}, the "
+                             f"nearest commit that has one -- the {n} commit(s) in between are in the range")
+            return sha
+        if end == "main":
+            if n:
+                notes.append(f"{what} {start[:7]} has no fingerprint verdict ({reason}) and neither has any commit of "
+                             f"this branch before it; comparing with the merge base with {main}: {afresh}")
+            return None
+        problem = {"unknown": f"could not ask GitHub whether {what} {start[:7]} was judged",
+                   "limit": f"no fingerprint verdict on {what} {start[:7]} or its {MAX_BACK - 1} first-parent ancestors",
+                   "root": f"no commit from {what} {start[:7]} back to the root has a fingerprint verdict"}[end]
+        if on_main or end == "root":
+            raise NoBase(problem + (": re-run this job" if end == "unknown" else
+                                    ": re-run the push run of one of them, so that it has one" if end == "limit" else ""))
+        notes.append(f"warning: {problem}; {afresh}")
+        return None
+
     before = "" if before == ZERO else before.strip()
     if before:
         old = _sha(before, cwd)
         if old is None and fetch and _run("fetch", "--no-tags", "origin", before, cwd=cwd).returncode == 0:
             old = _sha(before, cwd)
         if old is not None and _run("merge-base", "--is-ancestor", old, head, cwd=cwd).returncode == 0:
-            if judged is None:
-                return old, exclude, notes
-            sha, n, why = _last_judged(old, cwd, judged, exclude)
-            if why == "unknown":
-                notes.append(f"warning: could not ask GitHub whether the previous head {old[:7]} was judged; comparing "
-                             "with it as it is")
-            elif why == "limit":
-                notes.append(f"warning: no fingerprint verdict on the previous head {old[:7]} or its {MAX_BACK - 1} "
-                             "first-parent ancestors; comparing with it as it is")
-            elif n:
-                where = sha[:7] if sha else f"the merge base with {main}" if why == "main" else "the root"
-                notes.append(f"the previous head {old[:7]} has no fingerprint verdict (its workflow did not run: a "
-                             f"skip-ci push, or a cancelled run); comparing with {where}, the nearest commit that "
-                             f"has one -- the {n} commit(s) in between are in the range")
+            sha = settled(old, "the previous head")
             if sha is not None:
                 return sha, exclude, notes
-            if why == "root":
-                raise NoBase(f"no commit from the previous head {old[:7]} back to the root has a fingerprint verdict")
-            # on a branch, back to main with no verdict: judged afresh from the merge base with main, below
+            # on a branch, no verdict back to main: judged afresh from the merge base with main, below
         elif on_main:
             # a force-push: the previous head is not on the new head's line (or is gone)
             sha = _merge_base(old, head, cwd) if old is not None else None
@@ -172,10 +256,9 @@ def pick(event: str, before: str = "", pr_base: str = "", ref: str = "", cwd: Pa
                              + ("shares no history with the new one" if old is not None else "cannot be fetched"))
             notes.append(f"force-push to main: comparing with {sha[:7]}, the merge base of the previous head "
                          f"{before[:7]} and the new one -- every rewritten commit is in the range")
-            return sha, None, notes
+            return settled(sha, "that merge base"), None, notes
         else:
-            notes.append(f"force-push: the previous head {before[:7]} is not an ancestor of the new one; the branch is "
-                         f"judged afresh from its merge base with {main}")
+            notes.append(f"force-push: the previous head {before[:7]} is not an ancestor of the new one; {afresh}")
     sha = _merge_base(head, main, cwd)
     if sha is None:
         raise NoBase(f"HEAD shares no history with {main}")
@@ -185,10 +268,10 @@ def pick(event: str, before: str = "", pr_base: str = "", ref: str = "", cwd: Pa
         if first is None:
             raise NoBase("HEAD is a root commit: nothing to compare it with")
         notes.append(f"no commit of this branch's own; comparing the head with its first parent {first[:7]}")
-        return first, exclude, notes
+        return (settled(first, "the head's first parent") if on_main else first), exclude, notes
     if not before:
         notes.append(f"no previous head for this push; comparing with {sha[:7]}, the merge base with {main}")
-    return sha, exclude, notes
+    return (settled(sha, "that merge base") if on_main else sha), exclude, notes
 
 
 def main(argv=None) -> int:
@@ -199,13 +282,21 @@ def main(argv=None) -> int:
     ap.add_argument("--ref", default="", help="github.ref")
     ap.add_argument("--github-output", type=Path, default=None, help="append sha= and exclude= here")
     ap.add_argument("--slug", default="", help="owner/name (GITHUB_REPOSITORY): ask GitHub whether a push's previous "
-                                               "head was judged (needs gh and a token that reads checks)")
-    ap.add_argument("--check", default="fingerprint", help="the job whose verdict counts (default: fingerprint)")
+                                               "head was judged (needs gh and a token with actions: read)")
+    ap.add_argument("--workflow", default=WORKFLOW, help=f"the workflow file whose push runs count (default: {WORKFLOW})")
+    ap.add_argument("--check", default=JOB, help=f"the job whose verdict counts (default: {JOB})")
+    ap.add_argument("--step", default=STEP, help=f"the step of that job that compares (default: {STEP})")
     ap.add_argument("--repo", type=Path, default=REPO, help=argparse.SUPPRESS)       # tests
     a = ap.parse_args(argv)
+    branch = a.ref[len(HEADS):] if a.ref.startswith(HEADS) else ""
+    judged = None
+    if a.slug and a.event != "pull_request":
+        if not branch:
+            print(f"::error::--slug needs --ref to name a branch ({HEADS}...), got {a.ref or '(nothing)'}")
+            return 1
+        judged = verdict_from_github(a.slug, branch, a.workflow, a.check, a.step)
     try:
-        sha, exclude, notes = pick(a.event, a.before, a.pr_base, a.ref, cwd=a.repo,
-                                   judged=verdict_from_github(a.slug, a.check) if a.slug else None)
+        sha, exclude, notes = pick(a.event, a.before, a.pr_base, a.ref, cwd=a.repo, judged=judged)
     except NoBase as e:
         print(f"::error::no base to compare the fingerprint with: {e}")
         return 1

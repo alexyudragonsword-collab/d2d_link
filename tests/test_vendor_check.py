@@ -17,17 +17,27 @@ vc = importlib.util.module_from_spec(_spec)
 sys.modules["vendor_check"] = vc
 _spec.loader.exec_module(vc)
 
-SIBLINGS = {"Halo_Serdes": ("/home/user/alexyudragonsword-collab/halo_serdes",),
-            "pll_simulator": ("/home/user/alexyudragonsword-collab/pll_simulator",)}
+SIBLINGS = ("Halo_Serdes", "pll_simulator")
+
+
+def _candidates(repo):
+    """Where a sibling checkout may sit besides the tool's own default
+    (next to this repository, or D2D_SIBLING_<repo>): one directory down, as
+    ``<owner>/<repo>``. Until 0.20.3 this was two absolute paths of one
+    machine, one of them spelt ``halo_serdes``: on a case-sensitive file
+    system it never matched, and the two tests that need the siblings
+    skipped there in silence (tenth health check)."""
+    return sorted(REPO.parent.glob(f"*/{repo}"))
 
 
 def _siblings():
     roots = {}
-    for repo, cands in SIBLINGS.items():
+    for repo in SIBLINGS:
         if vc.Siblings({}).path(repo) is None:
-            for c in cands:
+            for c in _candidates(repo):
                 if (Path(c) / ".git").exists():
-                    roots[repo] = c
+                    roots[repo] = str(c)
+                    break
     return vc.Siblings(roots)
 
 

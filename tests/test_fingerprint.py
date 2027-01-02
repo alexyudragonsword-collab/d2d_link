@@ -202,6 +202,38 @@ def test_fingerprint_walk_reads_the_subject_only(tmp_path):
     for meant in ("Merge pull request #7 from owner/fix (numbers-move: the merge keeps both retunes)",
                   "Merge branch 'fix' into main (numbers-move, resolved by hand)", "Retune the tree (numbers-move)"):
         assert w.MARKER.search(w.subject_of(meant + "\n\nbody")), meant
+    # tenth health check: 0.19.8 dropped every quoted span and every word after from / of / into anywhere in
+    # a line that starts with Merge, and a hand-written subject lost its marker between two apostrophes (a
+    # false red). Only the default subject's own words go, from the front; the rest is what somebody wrote
+    for meant in ("Merge the PLL's retune (numbers-move: x5's lanes)", "Merge main into feat (numbers-move: resolved by hand)",
+                  "Merge the retunes of (numbers-move) both lanes", "Merge branch and bound search (numbers-move)",
+                  "Merge of (numbers-move: both retunes) the two branches"):
+        assert w.MARKER.search(w.subject_of(meant)), meant
+    for default in ("Merge branches 'a(numbers-move)', 'b' and 'c(numbers-move)'", "Merge tag 'v1(numbers-move)'",
+                    "Merge branch 'a' of https://h/r(numbers-move) into b(numbers-move)", "Merge https://h/r(numbers-move)",
+                    "Merge branch 'a' of u1; branch 'b(numbers-move)' of u2", "Merge branch 'it's(numbers-move)' into main",
+                    "Merge remote-tracking branch 'origin/x(numbers-move)' into feat(numbers-move)"):
+        assert not w.MARKER.search(w.subject_of(default)), default
+
+
+def test_fingerprint_walk_says_when_a_merge_has_no_single_origin(tmp_path):
+    """With no merge base (or three and more) every side counts as having
+    changed everything, so git's own clean merge fails without the marker.
+    Only a docstring said so (tenth health check); the error does now."""
+    w = _walk_module()
+    git, commit, fp_at = _fp_repo(tmp_path)
+    base = commit("main", x=1)
+    git("checkout", "-q", "--orphan", "other")
+    git("rm", "-rq", "--cached", ".")
+    (tmp_path / "v" / "x").unlink()
+    commit("an unrelated history", y=1)
+    git("checkout", "-q", "main")
+    git("merge", "-q", "--allow-unrelated-histories", "--no-ff", "-m", "Merge branch 'other'", "other")
+    ok, msgs, _ = _settle(w, tmp_path, fp_at, base)
+    assert not ok and fp_at("HEAD") == {"x": "1", "y": "1"}                       # a clean merge: both sides' values, untouched
+    assert "its parents have no merge bases" in msgs[-1] and "whatever it did" in msgs[-1]
+    git("commit", "-q", "--amend", "-m", "Merge branch 'other' (numbers-move: an unrelated history joins)")
+    assert _settle(w, tmp_path, fp_at, base)[0]
 
 
 def test_fingerprint_walk_merges_two_merge_bases_before_judging(tmp_path):
@@ -446,12 +478,22 @@ def test_fingerprint_base_is_picked_on_every_path(tmp_path, monkeypatch):
     assert _settle(w, tmp_path, fp_at, s3)[0]                                          # from the skipped head: green
     # a previous head that was judged is the base, as before
     assert b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(s3), **kw) == (s3, None, [])
-    # GitHub cannot be asked, or nothing has a verdict as far back as the tool looks: the previous head, loudly
-    sha, _, notes = b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(answer=None), **kw)
-    assert sha == s3 and notes[0].startswith("warning: could not ask GitHub")
+    # GitHub cannot be asked, or nothing has a verdict as far back as the tool looks. Until 0.20.3 both took
+    # the previous head "as it is" with a warning, and this test pinned that (tenth health check): on main
+    # it is an error now, on a branch the branch is judged afresh from its merge base with main
+    with pytest.raises(b.NoBase, match="could not ask GitHub .* re-run this job"):
+        b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(answer=None), **kw)
+    half = iter([False, None])                                    # the previous head is known unjudged, then GitHub fails
+    with pytest.raises(b.NoBase, match="could not ask GitHub"):
+        b.pick("push", s3, "", b.MAIN_REF, judged=lambda s: next(half), **kw)
+    sha, exclude, notes = b.pick("push", s3, "", "refs/heads/skip", judged=verdicts(answer=None), **kw)
+    assert (sha, exclude) == (main_tip, "origin/main") and notes[0].startswith("warning: could not ask GitHub")
+    assert "judged afresh" in notes[0] and not _settle(w, tmp_path, fp_at, sha, exclude=exclude)[0]
     monkeypatch.setattr(b, "MAX_BACK", 2)
-    sha, _, notes = b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(), **kw)
-    assert sha == s3 and notes[0].startswith("warning: no fingerprint verdict")
+    with pytest.raises(b.NoBase, match="no fingerprint verdict on the previous head .* re-run the push run"):
+        b.pick("push", s3, "", b.MAIN_REF, judged=verdicts(), **kw)
+    sha, exclude, notes = b.pick("push", s3, "", "refs/heads/skip", judged=verdicts(), **kw)
+    assert (sha, exclude) == (main_tip, "origin/main") and notes[0].startswith("warning: no fingerprint verdict")
     monkeypatch.undo()
     # on main, back to the root with no verdict anywhere: an error
     with pytest.raises(b.NoBase, match="back to the root"):
@@ -467,12 +509,199 @@ def test_fingerprint_base_is_picked_on_every_path(tmp_path, monkeypatch):
     sha, exclude, notes = pick(before=old, ref=b.MAIN_REF)
     assert (sha, exclude) == (main_tip, None) and "force-push to main" in notes[0]
     assert not _settle(w, tmp_path, fp_at, sha)[0]
+    # ... and that merge base is asked about like any other base (it was not, tenth health check): one nobody
+    # judged gives way to the nearest commit that was
+    sha, exclude, notes = b.pick("push", old, "", b.MAIN_REF, judged=verdicts(c0), **kw)
+    assert (sha, exclude) == (c0, None) and "force-push to main" in notes[0] and "that merge base" in notes[1]
+    # a first push of main (no previous head): the head's first parent, asked about too
+    sha, exclude, notes = b.pick("push", b.ZERO, "", b.MAIN_REF, judged=verdicts(c0), main="HEAD", **kw)
+    assert (sha, exclude) == (c0, None) and "the head's first parent" in notes[1]
     with pytest.raises(b.NoBase, match="cannot be fetched"):
         pick(before="1" * 40, ref=b.MAIN_REF)
     # ---- no way to tell main's commits apart, or no shared history: an error, never a skip
     git("update-ref", "-d", "refs/remotes/origin/main")
     with pytest.raises(b.NoBase, match="origin/main is not a commit"):
         pick(before=c1)
+
+
+def _github(runs=(), jobs=None, fail=()):
+    """A GitHub that answers the two questions ``verdict_from_github`` asks
+    and ignores every filter in the query, as a wrong query would: ``runs``
+    are workflow runs (dicts), ``jobs`` maps a run id to its jobs. ``fail``:
+    the kinds of question ("runs", "jobs") it does not answer."""
+    asked = []
+
+    def api(path):
+        asked.append(path)
+        kind = "jobs" if "/jobs?" in path else "runs"
+        if kind in fail:
+            return None
+        if kind == "runs":
+            sha = path.split("head_sha=")[1].split("&")[0]
+            return {"workflow_runs": [r for r in runs if r["head_sha"] == sha]}
+        return {"jobs": (jobs or {}).get(int(path.split("/actions/runs/")[1].split("/")[0]), [])}
+
+    api.asked = asked
+    return api
+
+
+def _run_of(sha, rid, branch="main", event="push", status="completed", conclusion="success"):
+    return {"id": rid, "head_sha": sha, "head_branch": branch, "event": event, "status": status, "conclusion": conclusion}
+
+
+def _job(*steps, name="fingerprint", status="completed", conclusion="success"):
+    """A job whose steps are given as "name=conclusion" ("name=" for one that has not concluded)."""
+    return {"name": name, "status": status, "conclusion": conclusion,
+            "steps": [{"name": s.split("=")[0], "conclusion": s.split("=")[1] or None} for s in steps]}
+
+
+def test_a_verdict_is_a_push_run_of_this_branch_that_compared():
+    """Tenth health check: ``verdict_from_github`` asked for any check run
+    named ``fingerprint`` on the commit and took "in progress" and every
+    failure for a verdict -- and had no test. What counts: a push run of
+    THIS branch whose fingerprint job reached its compare step."""
+    b = _walk_module("fingerprint_base")
+    sha = "a" * 40
+    ok = _job("Install=success", "Record the head=success", "Compare=success")
+
+    def ask(runs=(), jobs=None, branch="main", **kw):
+        api = _github(runs, jobs, **kw)
+        judged = b.verdict_from_github("o/r", branch, api=api)
+        return judged(sha), judged.why.get(sha, ""), api.asked
+
+    # the question: this workflow, this commit, a push, this branch (a slash in its name quoted)
+    verdict, _, asked = ask([_run_of(sha, 1, branch="feat/x")], {1: [ok]}, branch="feat/x")
+    assert verdict is True
+    assert asked[0].startswith("repos/o/r/actions/workflows/ci.yml/runs?") and f"head_sha={sha}" in asked[0]
+    assert "event=push" in asked[0] and "branch=feat%2Fx" in asked[0] and asked[1] == "repos/o/r/actions/runs/1/jobs?filter=latest&per_page=100"
+    # no run at all: a push that started no workflow
+    verdict, why, _ = ask()
+    assert verdict is False and "no push run of main" in why
+    # a run of ANOTHER branch pointing at the same commit judged that branch's range, possibly an empty one
+    # (4e7abb4, 6789810 and 0cbd4e9 carry two branches' runs in the real repository); a manual run compares
+    # the head with its first parent only. The old lookup took both for main's verdict
+    for other in (_run_of(sha, 1, branch="ccr-a2094794"), _run_of(sha, 1, event="workflow_dispatch"),
+                  _run_of(sha, 1, event="pull_request")):
+        verdict, why, asked = ask([other], {1: [ok]})
+        assert verdict is False and "no push run of main" in why and len(asked) == 1, other
+    # a run on its way is not a verdict yet: it may still be cancelled, and then nobody judged the range
+    running = _job("Install=success", "Record the head=", "Compare=", status="in_progress", conclusion=None)
+    verdict, why, _ = ask([_run_of(sha, 1, status="in_progress", conclusion=None)], {1: [running]})
+    assert verdict is False and "has not finished" in why
+    verdict, why, _ = ask([_run_of(sha, 1, status="queued", conclusion=None)], {1: []})
+    assert verdict is False and "no fingerprint job yet" in why
+    # cancelled, or red before anything was compared: not a verdict either (every failure used to be one)
+    died = _job("Install=failure", "Record the head=skipped", "Compare=skipped", conclusion="failure")
+    verdict, why, _ = ask([_run_of(sha, 1, conclusion="failure")], {1: [died]})
+    assert verdict is False and 'failed at "Install", before "Compare"' in why
+    cancelled = _job("Install=success", "Record the head=cancelled", "Compare=skipped", conclusion="cancelled")
+    verdict, why, _ = ask([_run_of(sha, 1, conclusion="cancelled")], {1: [cancelled]})
+    assert verdict is False and "ended (cancelled)" in why
+    assert ask([_run_of(sha, 1)], {1: [_job("Compare=success", name="test (3.12)")]})[0] is False      # another job's step
+    # a red compare step IS one: the range was judged, and the red stays on that commit
+    red = _job("Install=success", "Record the head=success", "Compare=failure", conclusion="failure")
+    assert ask([_run_of(sha, 1, conclusion="failure")], {1: [red]})[0] is True
+    # one run that compared is enough, whatever the others did (a second push run of the same commit)
+    assert ask([_run_of(sha, 1, conclusion="cancelled"), _run_of(sha, 2)], {1: [cancelled], 2: [ok]})[0] is True
+    # GitHub does not answer, at either question: unknown, never "not judged" and never "judged"
+    assert ask([_run_of(sha, 1)], {1: [ok]}, fail=("runs",))[:2] == (None, "GitHub did not answer")
+    assert ask([_run_of(sha, 1)], {1: [ok]}, fail=("jobs",))[:2] == (None, "GitHub did not answer")
+    # no gh on this machine: one attempt, no answer
+    import shutil
+
+    if shutil.which("gh") is None:
+        assert b._gh_api("repos/o/r") is None
+
+
+def test_a_manual_run_does_not_judge_the_pushes_before_it(tmp_path):
+    """The tenth health check's scenario: two merges reach main with no
+    workflow started (their head commits carry the skip-ci tag), the first
+    brings an unmarked move; then a manual run on the tip -- it compares the
+    tip with its first parent, green. The next push asked "does the tip
+    carry a fingerprint check run?", got yes, and started from the tip: all
+    green, the move never judged."""
+    b, w = _walk_module("fingerprint_base"), _walk_module()
+    git, commit, fp_at = _fp_repo(tmp_path)
+    m0 = commit("judged", x=1)
+    m1 = commit("Retune, unmarked, pushed with the tag", x=2)
+    m2 = commit("Docs, pushed with the tag")
+    m3 = commit("The next push")
+    git("update-ref", "refs/remotes/origin/main", m3)
+    green = [_job("Compare=success")]
+    api = _github([_run_of(m0, 1), _run_of(m2, 2, event="workflow_dispatch")], {1: green, 2: green})
+    judged = b.verdict_from_github("o/r", "main", api=api)
+    sha, exclude, notes = b.pick("push", m2, "", b.MAIN_REF, cwd=tmp_path, fetch=False, judged=judged)
+    assert (sha, exclude) == (m0, None) and "no push run of main" in notes[0] and "2 commit(s) in between" in notes[0]
+    ok, msgs, _ = _settle(w, tmp_path, fp_at, sha)
+    assert not ok and "no commit subject in the range carries" in msgs[0]
+    assert _settle(w, tmp_path, fp_at, m2)[0] and m1                            # from the tip, as before: green
+    # the previous head's own run still on its way: not its verdict yet -- the range is both pushes', and the
+    # note says how to narrow it
+    running = [_job("Record the head=", "Compare=", status="in_progress", conclusion=None)]
+    api = _github([_run_of(m0, 1), _run_of(m2, 2, status="in_progress", conclusion=None)], {1: green, 2: running})
+    sha, _, notes = b.pick("push", m2, "", b.MAIN_REF, cwd=tmp_path, fetch=False,
+                           judged=b.verdict_from_github("o/r", "main", api=api))
+    assert sha == m0 and "has not finished (re-run this job once it has" in notes[0]
+    # ... and once it has compared, it is the base
+    api = _github([_run_of(m0, 1), _run_of(m2, 2)], {1: green, 2: green})
+    assert b.pick("push", m2, "", b.MAIN_REF, cwd=tmp_path, fetch=False,
+                  judged=b.verdict_from_github("o/r", "main", api=api)) == (m2, None, [])
+
+
+def test_the_base_picker_asks_about_the_pushed_branch(tmp_path, monkeypatch, capsys):
+    """The CLI hands the pushed branch (from --ref) and the names it looks
+    for to ``verdict_from_github``; a pull request asks nothing."""
+    b = _walk_module("fingerprint_base")
+    git, commit, _ = _fp_repo(tmp_path)
+    base = commit("base", v=1)
+    git("update-ref", "refs/remotes/origin/main", base)
+    git("checkout", "-q", "-b", "feat/x")
+    head = commit("work")
+    calls = []
+
+    def fake(*args):
+        calls.append(args)
+        return lambda sha: True
+
+    monkeypatch.setattr(b, "verdict_from_github", fake)
+    common = ["--repo", str(tmp_path), "--slug", "o/r"]
+    assert b.main(["--event", "push", "--before", base, "--ref", "refs/heads/feat/x", *common]) == 0
+    assert calls == [("o/r", "feat/x", "ci.yml", "fingerprint", "Compare")]
+    assert b.main(["--event", "pull_request", "--pr-base", base, "--ref", "refs/pull/7/merge", *common]) == 0
+    assert len(calls) == 1 and head
+    assert b.main(["--event", "push", "--before", base, "--ref", "refs/tags/v1", *common]) == 1
+    assert "--slug needs --ref to name a branch" in capsys.readouterr().out
+    assert b.main(["--event", "push", "--before", base, "--ref", "refs/heads/feat/x", "--check", "fp", "--step", "Diff",
+                   "--workflow", "w.yml", *common]) == 0 and calls[-1] == ("o/r", "feat/x", "w.yml", "fp", "Diff")
+
+
+def test_ci_runs_the_fingerprint_job_the_tools_expect():
+    """Nothing noticed when ci.yml lost ``--slug``, the token's permission
+    or ``--fail-on-skip`` (tenth health check): each turns a guard off and
+    leaves the job green. And the base picker looks for this job's runs by
+    the workflow's file name, the job's name and the compare step's name."""
+    import yaml
+
+    b = _walk_module("fingerprint_base")
+    path = REPO / ".github" / "workflows" / b.WORKFLOW
+    ci = yaml.safe_load(path.read_text(encoding="utf-8"))
+    triggers = ci.get("on", ci.get(True))                            # YAML 1.1 reads the key ``on`` as a boolean
+    assert {"push", "pull_request"} <= set(triggers) and triggers["push"]["branches"] == ["**"]
+    job = ci["jobs"][b.JOB]
+    assert job.get("name", b.JOB) == b.JOB
+    assert job["permissions"] == {"contents": "read", "actions": "read"}
+    steps = {s.get("name"): s for s in job["steps"]}
+    assert b.STEP in steps and "fingerprint_walk.py" in steps[b.STEP]["run"]
+    assert "fingerprint.py record head.json --fail-on-skip" in steps["Record the head"]["run"]
+    pick = steps["Pick the base"]
+    assert '--slug "$GITHUB_REPOSITORY"' in pick["run"] and '--ref "$REF"' in pick["run"] and '--before "$BEFORE"' in pick["run"]
+    assert pick["env"]["GH_TOKEN"] == "${{ github.token }}" and pick["env"]["REF"] == "${{ github.ref }}"
+    assert pick["env"]["BEFORE"] == "${{ github.event.before }}"
+    # the order the verdict rests on: the head is recorded and the base picked before anything is compared
+    names = [s.get("name") for s in job["steps"]]
+    assert names.index("Record the head") < names.index("Pick the base") < names.index("Record the base") < names.index(b.STEP)
+    # pushes are never cancelled or replaced (a group of their own per commit): a cancelled run judged nothing
+    assert "github.sha" in ci["concurrency"]["group"] and "pull_request" in str(ci["concurrency"]["cancel-in-progress"])
 
 
 def test_fingerprint_tools_cli(tmp_path, capsys):
@@ -551,6 +780,20 @@ def test_a_case_left_out_for_a_missing_backend_is_said(monkeypatch, tmp_path, ca
     assert tool.main(["record", str(tmp_path / "a.json")]) == 0
     assert "skipped: synthetic / touchstone_per_lane" in capsys.readouterr().out
     assert tool.main(["record", str(tmp_path / "b.json"), "--fail-on-skip"]) == 1
+    # the same hole with a case that RAISES (tenth health check): with every PLL-profile link raising on both
+    # sides a recording held 206 values instead of 4830, --fail-on-skip exited 0 and the comparison read
+    # "bit-identical". An entry that raised is an error where its values should be
+    tool.SKIPPED.clear()
+    monkeypatch.setattr(tool, "record_synthetic", lambda: {"s": {"v": 2}})
+    monkeypatch.setattr(tool, "record_configs", lambda: {"c": tool._guarded(lambda: 1 / 0), "d": {"v": 1}})
+    capsys.readouterr()
+    assert tool.main(["record", str(tmp_path / "c.json")]) == 0                   # a recording made to look at: said, not refused
+    assert "raised: configs / c: ZeroDivisionError" in capsys.readouterr().out
+    assert tool.main(["record", str(tmp_path / "d.json"), "--fail-on-skip"]) == 1
+    assert "1 entries raised and 0 cases were skipped" in capsys.readouterr().out
+    assert tool.main(["compare", str(tmp_path / "c.json"), str(tmp_path / "d.json")]) == 0      # ... which is why: equal
+    monkeypatch.setattr(tool, "record_configs", lambda: {"c": {"v": 1}})
+    assert tool.main(["record", str(tmp_path / "e.json"), "--fail-on-skip"]) == 0
     # the real case builder: None, and a note, when the import fails
     import builtins
 
