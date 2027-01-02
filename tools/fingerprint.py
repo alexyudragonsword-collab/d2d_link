@@ -134,7 +134,6 @@ def _touchstone_case(sim):
     """A 3-lane single-ended file (written to a temporary directory) whose
     lanes differ in loss and couple at -20 dB, read lane by lane by a
     3-lane module; None without scikit-rf."""
-    import tempfile
 
     try:
         import skrf
@@ -154,23 +153,34 @@ def _touchstone_case(sim):
         for j in range(n):
             if abs(i - j) == 1:
                 sp[:, n + i, j] = sp[:, j, n + i] = kx * h
-    path = Path(tempfile.mkdtemp(prefix="d2d_fp_")) / "three"
+    path = _tmp() / "three"
     skrf.Network(f=f, s=sp, z0=50.0, f_unit="Hz").write_touchstone(str(path), form="ri")
     return LinkConfig(channel=ChannelConfig(kind="touchstone", file=str(path) + ".s6p", touchstone_mode="single_ended",
                                             xtalk="touchstone", coupled_length_mm=20.0),
                       lanes=LaneConfig(count=3), sim=dataclasses.replace(sim, engine="statistical"))
 
 
+def _tmp() -> Path:
+    """A scratch directory removed when the process exits (each recording
+    left two behind until the tenth health check)."""
+    import atexit
+    import shutil
+    import tempfile
+
+    d = tempfile.mkdtemp(prefix="d2d_fp_")
+    atexit.register(shutil.rmtree, d, True)
+    return Path(d)
+
+
 def _spur_profile() -> str:
     """A clean 10 GHz clock with one -20 dBc spur at 3 MHz, written to a
     temporary directory: no bundled Tx profile has a spur large enough to
     reach a digit the fingerprint records."""
-    import tempfile
 
     from d2d_link.clock.profile import ClockProfile
 
     f = np.logspace(2, 9.6, 40)
-    path = Path(tempfile.mkdtemp(prefix="d2d_fp_")) / "spur.yaml"
+    path = _tmp() / "spur.yaml"
     return str(ClockProfile(10e9, f, np.full(f.size, -150.0), spurs=((3e6, -20.0),), source="fingerprint").save(path))
 
 
@@ -230,11 +240,28 @@ def record_synthetic() -> dict:
     cases["seam_spur_local_pll"] = LinkConfig(clocking=ClockingConfig(pll_profile=_spur_profile(), local_pll_profile=local,
                                                                       local_pll_fn_hz=2e6, correlation=0.9,
                                                                       tree_delay_ps=800.0, track_bw_hz=5e7), sim=seams)
+    # 0.20.1: the receiver front end away from the one point the bundled configs hold it at (32 GHz, noise at
+    # the sampler, no CTLE). No case above sets rx.bw_hz, so a change to the pole behind a CTLE, on the near-end
+    # or a file's crosstalk, or to the input-referred noise the time engine filters moved no value (tenth health
+    # check: one combined change of all of these recorded 4484 values bit-identical)
+    cases["front_end_ctle"] = LinkConfig(channel=ChannelConfig(length_mm=35.0),
+                                         clocking=ClockingConfig(pll_profile=prof, data_path_rj_s=300e-15),
+                                         rx=RxConfig(bw_hz=24e9, ctle=CtleConfig(enable=True, peak_db=4.0), noise_rms_v=0.02),
+                                         sim=sim)
+    cases["front_end_input_noise"] = LinkConfig(clocking=ClockingConfig(pll_profile=prof, data_path_rj_s=300e-15),
+                                                rx=RxConfig(bw_hz=20e9, noise_at="input", noise_rms_v=0.02,
+                                                            ctle=CtleConfig(enable=True, peak_db=2.0)), sim=sim)
+    cases["front_end_next"] = LinkConfig(channel=ChannelConfig(xtalk="fext", xtalk_next="fixed", next_db=-16.0),
+                                         lanes=LaneConfig(count=2, reverse_adjacent=(0,), reverse_phase_ui=0.3),
+                                         clocking=ClockingConfig(pll_profile=prof, data_path_rj_s=300e-15),
+                                         rx=RxConfig(bw_hz=24e9, noise_rms_v=0.02), sim=sim)
     ts = _touchstone_case(sim)
     if ts is not None:
         cases["touchstone_per_lane"] = ts
+        cases["front_end_touchstone"] = dataclasses.replace(ts, rx=RxConfig(bw_hz=24e9))
     else:
         SKIPPED.append("synthetic / touchstone_per_lane (scikit-rf is not installed)")
+        SKIPPED.append("synthetic / front_end_touchstone (scikit-rf is not installed)")
     out = {}
     for name, cfg in cases.items():
         def one(cfg=cfg):

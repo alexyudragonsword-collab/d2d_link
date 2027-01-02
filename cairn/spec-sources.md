@@ -5,7 +5,7 @@ summary: "规范数字的来源状态:哪些是综述、各自待核实什么、
 tags: [spec, ucie, sources]
 contains: [decision]
 created: "2026-10-12"
-updated: "2027-01-01"
+updated: "2027-01-02"
 related: [architecture-invariants.md]
 authoring_mode: ai_generated
 ---
@@ -78,7 +78,7 @@ authoring_mode: ai_generated
 - `PACKAGE_RLGC` 是模型参数,不是规范数字,不进这张表;reach / pitch / 模块宽度进表。
 - 段 2 起模型参数有自己的表 `src/d2d_link/data/spec/model_presets.yaml`(30 条,全部 `source: model`,带 cite 与 note):R_dc、R_skin、tanδ、G、Z0、
   w、h、ε_r、行为级 FEXT 电平,两种封装各一套。L、C 由 Z0 与 Hammerstad ε_eff(w, h, ε_r)推出 —— 之前 `PACKAGE_RLGC` 自带的 L、C 隐含
-  ε_eff 3.94 / 5.75,与叠层的 ε_r 3.5 / 3.3 矛盾(体检 #3)。`grep -c "source: model"` = 32(0.20.0 起含接收前端带宽 `rx_bw_over_nyquist` = 2.0 即 32 GHz 一阶极点,两种封装各一条,用户 2027-01-01 定、噪声口径留在采样点;0.13.3 起含第二邻串扰偏移 −12 dB;0.13.11 起含时钟路径抖动:数据 / 时钟路径白抖 200 fs、树 100 fs、路径漫游 200 fs、漫游拐角 1 MHz,各两种封装 —— 2026-11-05 检索未找到片上 D2D 路径的公开实测值,cite 里写了最近的参照与没读到的原文);`tests/test_spec_sources.py` 守着两张表互不混放。
+  ε_eff 3.94 / 5.75,与叠层的 ε_r 3.5 / 3.3 矛盾(体检 #3)。`grep -c "source: model"` = 32(0.20.0 起含接收前端带宽 `rx_bw_hz` = 32 GHz 一阶极点(0.20.1 前写成 `rx_bw_over_nyquist` = 2.0),两种封装各一条,用户 2027-01-01 定、噪声口径留在采样点;0.13.3 起含第二邻串扰偏移 −12 dB;0.13.11 起含时钟路径抖动:数据 / 时钟路径白抖 200 fs、树 100 fs、路径漫游 200 fs、漫游拐角 1 MHz,各两种封装 —— 2026-11-05 检索未找到片上 D2D 路径的公开实测值,cite 里写了最近的参照与没读到的原文);`tests/test_spec_sources.py` 守着两张表互不混放。
 - **眼罩分档(0.14.0,用户 2026-11-05 决定采用)**:`rx_eye_width_ui@24-32` = 0.65 UI(0.14.5 前是 `@24` / `@32` 两条)(source: survey),出自一篇 2025 年 UCIe 48/64 GT/s 分析论文
   (ResearchGate 395249532)对规范的转述:"4–16 GT/s 要求 EH/EW = 40 mV / 0.75 UI,24–32 GT/s 为 40 mV / 0.65 UI"。只读到检索摘要,论文与规范原文都未读,**未核实**。
   **更正(0.16.1)**:spec_sources 用 Hot Chips 2023 教程 slide 61 核实,0.65 UI 属实,条目改 `source: spec`;判定不变。
@@ -88,7 +88,7 @@ authoring_mode: ai_generated
 - 敏感性:`tools/budget_report.py --sensitivity` 对每条估计 ±20%(dB 值与剖面整体平移 ±3 dB;0.13.3 起含配置里的抖动值;眼罩目标 ±10 mV / ±0.05 UI)重跑,表里标出翻转结论的参数。
   **0.20.0(配置带 32 GHz 前端极点;原始 BER 按速率表,32 GT/s 1e-15;示例 13)**:x1 +0.159、x16 模块 +0.137、x16 repair +0.109、x64 spare +0.182,**什么都不翻**
   (最近的都是目标 0.70 UI:+0.076 / +0.056 / +0.029 / +0.097;其次 x1 与 x16 模块是 Z0 40 Ω +0.111 / +0.104,x16 repair 与 x64 spare 是 PLL 剖面 +3 dB +0.067 / +0.156)。
-  前端带宽自己是一行:0.20.0 起它是配置里写明的 `source: model` 预设(`rx_bw_over_nyquist` = 2.0,32 GHz),敏感性行叫 `rx_bw_hz`、±20 %:
+  前端带宽自己是一行:0.20.0 起它是配置里写明的 `source: model` 预设(`rx_bw_hz` = 32 GHz),敏感性行叫 `rx_bw_hz`、±20 %:
   25.6 GHz 一侧 +0.138 / +0.118 / +0.092 / +0.174,38.4 GHz 一侧 +0.171 / +0.149 / +0.118 / +0.185,都不翻;x5 是 −0.112 / −0.071。
   **x5 耦合 −0.087,只被一个旋钮翻**:介质 24 µm +0.004(最近不翻:目标 0.60 UI −0.011、bump 间距 138 µm −0.015、ε_r 2.8 −0.041、R_skin −20 % −0.066)。
   **更正(0.20.0)**:0.17.0–0.19.8 这里写的是平坦前端的数 —— 此前 x1 +0.205、x16 模块 +0.175、x16 repair +0.144、x64 spare +0.195 什么都不翻;

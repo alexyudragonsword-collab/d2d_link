@@ -373,7 +373,9 @@ def _crosstalk_text(rep: dict) -> str:
 
 def _receiver_text(rep: dict) -> str:
     rx = rep["receiver"]
-    fe = "flat (an idealisation: no front-end pole)" if rx["bw_hz"] is None else f"{rx['bw_hz'] / 1e9:g} GHz first-order"
+    from ..report import front_end_text
+
+    fe = front_end_text(rx)
     where = (f"referred at the input in the Nyquist band, {rx['sigma_sampler_mv']:.2f} mV at the sampler "
              f"(front end × CTLE gain {rx['noise_gain']:.3f})" if rx["noise_at"] == "input"
              else "referred at the sampler (nothing shapes it)")

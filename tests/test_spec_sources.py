@@ -203,6 +203,16 @@ def test_bundled_config_jitters_are_the_model_presets():
 
 
 
+def test_every_preset_value_is_a_number():
+    """YAML 1.1 reads ``32.0e9`` and ``2.0e3`` as strings: a float's exponent
+    needs its sign (``3.2e+10``). The config layer converts what it reads
+    through the schema, so the advanced package's ``rdc_ohm_m`` sat in the
+    table as the string '2.0e3' unnoticed; a preset compared directly (the
+    front-end bandwidth, 0.20.1) is then never equal to the config's float."""
+    bad = {k: e.value for k, e in spec.all_presets().items() if isinstance(e.value, bool) or not isinstance(e.value, (int, float))}
+    assert not bad, bad
+
+
 def test_bundled_front_end_bandwidth_is_the_preset():
     """The receiver's front-end bandwidth is a number no specification
     states: since 0.20.0 it is a ``source: model`` preset (twice the Nyquist
@@ -217,7 +227,7 @@ def test_bundled_front_end_bandwidth_is_the_preset():
     assert len(paths) == 5
     for path in paths:
         cfg = load_config(path)
-        assert cfg.rx.bw_hz == spec.preset("rx_bw_over_nyquist", cfg.package.kind).value * cfg.f_nyquist == 32e9, path.name
+        assert cfg.rx.bw_hz == spec.preset("rx_bw_hz", cfg.package.kind).value == 32e9, path.name
         assert cfg.rx.noise_at == "sampler", path.name
 
 

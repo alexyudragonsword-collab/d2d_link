@@ -80,7 +80,7 @@ entries:
     note: "估计:只在 channel.xtalk = fext 时用;coupled 模式用几何估计(标准封装 25 mm 给 −18.6 dB,比它强 11 dB)。"
 
   advanced.rdc_ohm_m:
-    value: 2.0e3
+    value: 2.0e+3
     unit: ohm/m
     source: model
     cite: "RDL line 2 um wide, ~1 um thick copper: R_dc ~ 1.7e-8 / (2e-6 * 1e-6) ~ 8.5e3 ohm/m; taken lower for a thicker RDL"
@@ -149,14 +149,16 @@ entries:
     cite: "behavioural far-end crosstalk level at Nyquist for dense RDL routing (placeholder for xtalk: fext)"
     note: "估计:只在 channel.xtalk = fext 时用;coupled 模式几何估计给 2 mm −56.9 dB。"
 
-  # ---- clock-path jitter (0.13.11): the values the bundled configs set, with what is known about them
+  # ---- receiver front end (0.20.0; an absolute bandwidth since 0.20.1)
 
-  standard.rx_bw_over_nyquist:
-    value: 2.0
-    unit: x f_Nyquist
+  standard.rx_bw_hz:
+    value: 3.2e+10
+    unit: Hz
     source: model
-    cite: "receiver front end (pad, ESD, input amplifier) as one first-order pole on the data path, at twice the Nyquist frequency (32 GHz at 32 GT/s) -- the same multiple the driver's default takes (tx.bw_hz null). No public measured bandwidth for a die-to-die receiver input at 32 GT/s was found; the specification does not state one (it is the design's claim). Chosen by the project owner 2027-01-01 with the noise left at the sampler."
-    note: "估计:用户 2027-01-01 定(2 f_N,噪声口径留在采样点)。一阶极点的翻转带宽(1e-15)x16 repair 14.78–15.02 GHz、x1 与 x16 模块 13.61–13.84 GHz、x64 spare 10.09–10.33 GHz,即 ≳ 0.95 f_N 都过;2 f_N 离翻转线约一倍。平坦前端是它的理想化极限。"
+    cite: "receiver front end (pad, ESD, input amplifier) as one first-order pole on the data path at 32 GHz -- twice the Nyquist frequency of the 32 GT/s every bundled config runs, the multiple the driver's default takes (tx.bw_hz null). It is hardware: an absolute bandwidth that does not scale when the link runs slower (config.with_data_rate leaves it). No public measured bandwidth for a die-to-die receiver input at 32 GT/s was found; the specification does not state one (it is the design's claim). Chosen by the project owner 2027-01-01 with the noise left at the sampler."
+    note: "估计:用户 2027-01-01 定(32 GHz = 32 GT/s 的 2 f_N,噪声口径留在采样点);是绝对带宽,降速时不缩放(0.20.1 前这条写成 f_N 的倍数 2.0,与这个决定不符)。一阶极点的翻转带宽(1e-15)x16 repair 14.78–15.02 GHz、x1 与 x16 模块 13.61–13.84 GHz、x64 spare 10.09–10.33 GHz,即 ≳ 0.95 f_N 都过;32 GHz 离翻转线约一倍。平坦前端是它的理想化极限。"
+
+  # ---- clock-path jitter (0.13.11): the values the bundled configs set, with what is known about them
 
   standard.data_path_rj_s:
     value: 2.0e-13
@@ -193,12 +195,12 @@ entries:
     cite: "corner of the path-wander spectrum. searched 2026-11-05 (web search; hotchips.org and isl.utoronto.ca outside this session's network): no public measured value for an on-die die-to-die data / clock path at 32 GT/s"
     note: "估计:漫游谱的拐角,与跟踪器 2 MHz 同量级时跟踪器的作用最敏感;数值无出处。"
 
-  advanced.rx_bw_over_nyquist:
-    value: 2.0
-    unit: x f_Nyquist
+  advanced.rx_bw_hz:
+    value: 3.2e+10
+    unit: Hz
     source: model
-    cite: "receiver front end (pad, ESD, input amplifier) as one first-order pole on the data path, at twice the Nyquist frequency (32 GHz at 32 GT/s) -- the same multiple the driver's default takes (tx.bw_hz null). No public measured bandwidth for a die-to-die receiver input at 32 GT/s was found; the specification does not state one (it is the design's claim). Chosen by the project owner 2027-01-01 with the noise left at the sampler."
-    note: "估计:用户 2027-01-01 定(2 f_N,噪声口径留在采样点)。一阶极点的翻转带宽(1e-15)x16 repair 14.78–15.02 GHz、x1 与 x16 模块 13.61–13.84 GHz、x64 spare 10.09–10.33 GHz,即 ≳ 0.95 f_N 都过;2 f_N 离翻转线约一倍。平坦前端是它的理想化极限。"
+    cite: "receiver front end (pad, ESD, input amplifier) as one first-order pole on the data path at 32 GHz -- twice the Nyquist frequency of the 32 GT/s every bundled config runs, the multiple the driver's default takes (tx.bw_hz null). It is hardware: an absolute bandwidth that does not scale when the link runs slower (config.with_data_rate leaves it). No public measured bandwidth for a die-to-die receiver input at 32 GT/s was found; the specification does not state one (it is the design's claim). Chosen by the project owner 2027-01-01 with the noise left at the sampler."
+    note: "估计:用户 2027-01-01 定(32 GHz = 32 GT/s 的 2 f_N,噪声口径留在采样点);是绝对带宽,降速时不缩放(0.20.1 前这条写成 f_N 的倍数 2.0,与这个决定不符)。一阶极点的翻转带宽(1e-15)x16 repair 14.78–15.02 GHz、x1 与 x16 模块 13.61–13.84 GHz、x64 spare 10.09–10.33 GHz,即 ≳ 0.95 f_N 都过;32 GHz 离翻转线约一倍。平坦前端是它的理想化极限。"
 
   advanced.data_path_rj_s:
     value: 2.0e-13

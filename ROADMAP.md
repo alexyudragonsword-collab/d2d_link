@@ -7,7 +7,7 @@
 
 ---
 
-> 编号不重排:旧编号被代码注释、测试与 LOG 引用。P2 #1 做完已删;**P2 #4 被重用过**:先后是第五、第六次体检的余项(都已做完),现在是「main 没有分支保护」(第七次体检),旧文字里的「P2 #4」按日期辨认;P2 #5(第八次体检余项)0.19.4 做完已删;P2 #0(原题「性能」,后来只剩块缝一项)0.19.6 做完已删;P2 #8、P3 #6 是第九次体检没做的两组(A 组 0.19.7、B 组即 P2 #7 0.19.8 做完已删);P2 #2(接收前端带宽写进配置)0.20.0 做完已删,它留下的一项是 P3 #7;P3 #5 仍在 `tools/example_drift.py` 里被引用。
+> 编号不重排:旧编号被代码注释、测试与 LOG 引用。P2 #1 做完已删;**P2 #4 被重用过**:先后是第五、第六次体检的余项(都已做完),现在是「main 没有分支保护」(第七次体检),旧文字里的「P2 #4」按日期辨认;P2 #5(第八次体检余项)0.19.4 做完已删;P2 #0(原题「性能」,后来只剩块缝一项)0.19.6 做完已删;P2 #8、P3 #6 是第九次体检没做的两组(A 组 0.19.7、B 组即 P2 #7 0.19.8 做完已删);P2 #2(接收前端带宽写进配置)0.20.0 做完已删,它留下的一项是 P3 #7;P1 #5、P2 #9、P3 #8–#10 是第十次体检没做的几组(A 组 0.20.1 做完);P3 #5 仍在 `tools/example_drift.py` 里被引用。
 
 ## P1 — 结论的可信度
 
@@ -42,6 +42,13 @@
    30 ps 树的泄漏仍占它残余的 37 %。各设计项把它推到:PI 步长 1/32 UI +7.1 dB、树 15 ps +8.4、加本地 PLL +8.4、数据路径白抖 100 fs +6.5、树 0 ps > 12 dB。
    要做:真实发端 PLL 在 fs/2 以内的相噪、片上路径抖动的实测或设计值;Mo 等 2021(OJ-SSCS)的 16 nm 时钟分配实测数待读原文(isl.utoronto.ca 不在会话网络白名单)。
 
+5. **reach 的数是 5 mm 档位,不是链路的**(第十次体检 B 组,未修)。`tests/test_engines.py::test_reach_is_within_2x_of_the_survey`、示例 02、
+   CHANGELOG 0.20.0、README 与 `cairn/` 里写「模型 reach 50 mm(2.00×,压在判据边上)→ 40 mm(1.60×),理想化值 10 mm」。按 1 mm 扫(16 点网格):
+   32 GHz 前端 **44 mm 过(+0.0026)、45 mm 不过(−0.0082)= 1.76×**;平坦前端 **51 mm 过(+0.0051)、52 mm 不过 = 2.04×**,即此前的链路略超出 2× 的带、
+   不是压在边上;前端极点的代价是 7 mm。测试里 `0.5 <= 40.0 / reach == 1.6 <= 2.0` 在综述给 25 mm 后是常数,与引擎无关。判定与其余结论不受影响。
+   复现:`run_statistical(replace(cfg, channel=replace(cfg.channel, length_mm=L))).passes`,x1,L = 43–45 与 50–52(`rx.bw_hz=None` 为平坦)。
+   要做:测试按 1 mm 扫并断言 44 / 45,示例 02 加细档或写明「5 mm 档」,改上述文档(追加更正)。
+
 ## P2 — 一致性与能力
 
 3. **Touchstone 路径只测过合成文件**(`tests/test_channel.py`:无损 4 端口、有损 + 直流补齐、单端 6 端口、差分 16 端口 4 lane(0.17.3,Halo@6516f1c 起不用先拆)、有损 50 GHz 截断 + 直通与耦合项的带外延拓);没有真实封装 S 参数文件。接口留着,数据没有。
@@ -59,6 +66,22 @@
    ρ = 0.7、调到 1e-4 的链路 6 个种子时域 / 统计 0.77–1.30(2× 内)。bundled 配置 ρ = 1 或杂散只有飞秒级,不受影响。统计引擎是相位的系综平均、峰值也对;哪个口径算「对」没有定。
    同组较小的:有本地 PLL 时发端时序图案整份返回、不过跟踪器(`forwarded.py` 的 `sampling_dcd_ui` / `tx_pattern_at_sampler_ui`;跟踪 2 MHz 时 0.04000 对 0.04001 UI,2 GHz 时对 0.03711,偏悲观);
    `statistical.py` 的 `self.dcd_ui` 没人读且 QDR 下是已推翻的数;`off_table_qdr` 用精确浮点相等(32.00000000001 GT/s 会报「只列在 24 与 32」);`report.py` 把不起作用的确定性偏移旋钮也列进敏感度(每个白跑两遍链路);恰在 fs/2 的杂散合成结果随运行变(无配置校验)。
+
+9. **CI 指纹守卫选基准的洞**(第十次体检 C 组,未修;PR 路径与逐提交比对的算术查过没问题,日常的「PR + 合并提交」不受影响)。在临时仓库里驱动
+   `fingerprint_base.pick` + `fingerprint_walk.settle` 复现:
+   - **结论只按提交和 job 名查**(`verdict_from_github`):同一提交上别的运行也算 main 的结论,而它可能什么都没判 —— 手动触发(只比 HEAD 与第一父提交)、
+     另一个分支或 tag 指到同一提交(范围为空)。两次没起工作流的合并之后手动触发一次:下一次推送全绿,第一个 PR 里未标记的动数没人判。
+     真实仓库里 4e7abb4、6789810、0cbd4e9 各挂两个分支的 `fingerprint` 运行。改法:问 `actions/runs?head_sha=…&event=push&branch=<本分支>`(要 `actions: read`)。
+   - **还在跑的运行算有结论**(`PENDING`):它之后被取消,那段范围永远没人判。**`failure` 一律算判过**:安装或录制就挂掉的 job 也是 failure。
+   - **两边都报错的用例逐位相同**:`run_link` 对带 PLL profile 的链路都抛异常时录到 206 个值(应为 4830),`--fail-on-skip` 退出 0、比对「bit-identical」;
+     诱因是依赖升级(`pyproject` 只有下界)。改法:`raised(fp)` 非空时录制失败。
+   - **强推路径、没有 `before`、两个退路都不问基准判没判过**:强推 main 后合并基准直接当基准;往回 50 个提交没找到、或问到一半 GitHub 出错,
+     都是警告后放行(后一种工具已经知道上一个头没被判)。`tests/test_fingerprint.py` 把两个退路钉成了预期。
+   - **squash 合并 PR 绿、main 红**(仓库允许 squash,标题取 PR 标题、标记落进正文),事后无从补标记。要么关掉 squash,要么让 PR 运行查标题。
+   - 较小的:`subject_of` 会剥掉手写的以 Merge 开头的标题里的标记(误红);三个以上合并基准时 git 自己的干净合并也要标记(只在 docstring 里);
+     `Revert "…(numbers-move…)"` 与 `fixup!` 继承标记,文档没写;`verdict_from_github` 没有任何测试,`ci.yml` 去掉 `--slug` / `checks: read` /
+     `--fail-on-skip` 也没有测试能发现;`tests/test_vendor_check.py::SIBLINGS` 找小写的 `halo_serdes`,本地两条测试因此跳过。
+   复现脚本当时在 `/tmp/…/hc10_c/`(`e1.py`–`e12.py`、`mut.py`),未留存;上面每条按描述可重建。
 
 4. **main 没有分支保护**(第七次体检):`gh api repos/alexyudragonsword-collab/d2d_link/branches/main` → `protected: false`,没有必需检查。
    红的 PR 照样能合并,本地合并也能直接推上 main;fingerprint job 在那次推送上仍会判、但挡不住。要做(仓库设置,只能由所有者在 GitHub 上开):
@@ -93,6 +116,27 @@
    同一个 3 mV 折到前端输入(Nyquist 带内,采样点 σ = 3 mV·√(π·bw / 2f_N))是另一个接收机:窄前端滤掉一部分噪声。
    只有 x1 扫过(示例 09 第一张表,16–48 GHz 都过);x16 模块、x16 repair、x64 spare 只有 1e-27 时的数(前两者 16–64 GHz 都不过、最好 0.629 / 0.607 UI,x64 到 24 GHz 都过),1e-15 下没扫。
    复现:`dataclasses.replace(cfg, rx=dataclasses.replace(cfg.rx, noise_at="input", bw_hz=…))` 后 `run_link`。有参考设计说噪声是在输入端给的时再做。
+
+8. **第十次体检 B 组:文档小毛病**(未修,只改文档;0.20.0 的数字改写逐行核过,没有引错行或与新输出矛盾的结论):
+   `cairn/spec-sources.md` 同一段前面写预设「30 条」、后面写 32(实际 32);x5「差 0.010 / 0.087」是相对裕度,README / ROADMAP 的「差 0.007 / 0.057 UI」
+   是绝对眼宽差,两种都叫「差」(`cairn/spec-sources.md` 一处给相对值带了 UI;CHANGELOG 0.20.0 表头「相对 0.65 UI 的裕度」实为 (眼宽 − 0.65)/0.65);
+   `cairn/receiver.md` 与 CHANGELOG「x5 各 lane 训练代价 0.004–0.012 UI」实为 0.0006–0.0115(lane 4 0.0006),「驻留代价比训练代价小」在 lane 4 不成立
+   (0.0024 对 0.0007)、lane 3 接近持平,且同一个量一处写 0.012、一处写 0.011;`cairn/crosstalk.md` 等处的「受害 lane 峰值」其实是参考采样点
+   (`main_index`),脉冲真正的最大值晚 0.22–0.31 UI,「0.594 UI」在 16 GHz 是 0.656;`cairn/receiver.md` 还引用已删的 P2 #2;本文件 P3 #5 引的
+   README 原文已改;P3 #6 的「六篇 `updated:` 停在 2026-10 / 11」现在只剩 `gui.md` 与 `architecture-invariants.md`;
+   `examples/09_receiver_front_end.py` 打印「the table reach x 1.4 of example 02」(现 1.60×,按 P1 #5 是 1.76×),其 `with_rx(reach, bw_hz=32e9)` 0.20.0 起是空操作。
+   同批较小的测试问题:`tests/test_timedomain.py` 的 `np.allclose(…, atol=1e-9)` 带着 numpy 默认的 `rtol=1e-5`,0.2 V 上约 2 µV 而不是注释说的 1 nV;
+   示例 03 的三个一致性点只数到 31 / 17 / 16 个误码,后两个低于套件自己的下限 25。
+
+9. **第十次体检 D 组:vendor 检查的对抗性绕过**(未修;都要有人故意构造,与第九次体检的 `import os; …` 同类):`__init__.py` 的 `__all__` 里放表达式
+   不报(只查赋值目标);verbatim 比的是 `splitlines()` 而不是字节,注释后用换页符(或 `\x1c`–`\x1e`、`\x85`、U+2028)代替换行能把下一句注释掉,
+   文件仍判 verbatim 而函数返回 1.5 / 3.0 不同;`_classify` 丢掉以 `+++` / `---` 开头的 diff 行,新增一行 `++__import__('os').system(…)` 判 adapted;
+   import 行不受哈希约束(`from numpy import cumsum as trapezoid` 判 adapted);`unchecked()` 不报指向目录的符号链接、`__pycache__` 下的文件、悬空链接;
+   名为 `dir.py` 的目录让 `check()` 抛 `IsADirectoryError`。`_is_import` 本身按设计工作。
+
+10. **敏感性表里「估计」有两种标法**(第十次体检,要先定口径):前端带宽等于预设时标 `model`(0.20.0),而 bundled 配置同样照抄预设、同样有测试守着的
+   时钟路径抖动(`data_path_rj_s` 等,0.13.11 起是 `source: model` 预设)仍标 `config`(`report.py` 的 `sensitivity_knobs`);GUI 抽屉里 `rx.bw_hz` 的来源
+   标签是「yaml」(`gui/state.py`)。统一成「等于预设即 `model`」会改示例 13 的来源一列与几处文档的计数。
 
 ## 边界(有意不做)
 

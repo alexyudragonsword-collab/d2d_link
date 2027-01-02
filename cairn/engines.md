@@ -5,7 +5,7 @@ summary: "统计引擎(主)与时域引擎(校核)各自怎么算、为什么能
 tags: [statistical, time-domain, ber]
 contains: [decision, lesson]
 created: "2026-10-12"
-updated: "2027-01-01"
+updated: "2027-01-02"
 related: [architecture-invariants.md, forwarded-clock.md]
 authoring_mode: ai_generated
 ---
@@ -101,6 +101,17 @@ x1 每 lane 4.6 → 4.2 s;指纹 2698 项逐位相同(`fp_p3` → `fp_p4a`)。
 - 空闲机器:x1 1.3 s、x5 耦合 13.6 s、x16 19.3 s、x64 0.8 s。
 - 轮 III(0.12.5):分块核跨相位成批(`prefetch` / `isi_models`,行 = 所有相位的所有块、33 列 —— 轮 II 否掉的"跨相位批量"只在宽数组上不划算)、
   `read_cursors` 直接索引 + 峰值缓存、`_shift_add` 少一次加;cProfile x16 28.0 → 23.8 s,指纹逐位相同。numpy 层面到此为止。
+
+## 带接收前端的点(`tests/test_front_end.py`,0.20.1)
+
+bundled 配置 0.20.0 起带 32 GHz 前端极点,而此前套件里每个一致性测试建的都是默认的平坦前端,耦合 x5 从没过过时域引擎(指纹把宽于 4 lane 的配置只交给统计引擎)。
+
+| 工作点 | 比(时域 / 统计) | 备注 |
+|---|---|---|
+| bundled x1,噪声 45 mV | 0.78(54 / 4e5) | 平坦前端同一点 0.85(33) |
+| bundled x5 耦合,噪声 50 mV,五条 lane | 0.86–1.08(131–169 / 2e5 每 lane) | 平坦 0.89–1.17(73–104) |
+| x5 最差 lane 采样点串扰 RMS(无噪声,时域「有攻击者 − 无攻击者」) | 4.886 对 4.871 mV | 平坦 3.304 对 3.278 mV |
+| 35 mm + 24 GHz 前端 + CTLE 4 dB,噪声 45 mV | 0.87(123 / 4e5) | 此前唯一过两个引擎的 CTLE 链路是平坦前端 |
 
 ## 里程碑 2 的点(`tests/test_engines_m2.py`、`tests/test_xtalk.py`、示例 06;数字是 0.12.0 的)
 

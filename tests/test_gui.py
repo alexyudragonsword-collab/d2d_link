@@ -557,6 +557,24 @@ def test_no_live_lane_says_why():
         res.worst
 
 
+def test_receiver_line_says_which_front_end_the_verdict_rests_on():
+    """The results page's Receiver line reads the report's words: the
+    bundled 32 GHz is an estimate, another bandwidth the config's own claim,
+    none the flat idealisation (tenth health check: a line that called every
+    receiver flat passed the suite)."""
+    import dataclasses
+
+    from d2d_link.gui.app import _receiver_text
+    from d2d_link.report import build
+
+    x1 = load_config(REPO / "configs" / "standard_32g_x1.yaml")
+    small = dataclasses.replace(x1, sim=dataclasses.replace(x1.sim, stat_phase_points=16))
+    for bw, text in ((32e9, "Front end 32 GHz first-order (a model estimate, not a specification value);"),
+                     (24e9, "Front end 24 GHz first-order;"), (None, "Front end flat (an idealisation: no front-end pole);")):
+        line = _receiver_text(build(dataclasses.replace(small, rx=dataclasses.replace(small.rx, bw_hz=bw))))
+        assert line.startswith(text), (bw, line)
+
+
 def test_every_gui_asset_ships_in_the_wheel():
     """keys.js (phase 10) was missing from package-data: a non-editable install
     lost keyboard activation."""
