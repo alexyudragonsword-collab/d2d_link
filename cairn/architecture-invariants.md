@@ -82,3 +82,5 @@ authoring_mode: ai_generated
   不判的一种:两端指纹逐位相同的范围不走查,所以功能分支合并 main 时把 main 动的数丢掉,在该分支自己的 push 运行上是绿的;以 main 为 base 的 PR 运行与 main 的 push 运行会红。
 - 边界:main 没有分支保护时,红的 PR 照样能合并、也能绕过 PR 直接推 —— 那次推送自己的 push 检查仍会判,但挡不住(ROADMAP P2 #4)。
   更正(0.19.8):「仍会判」不总成立 —— 头提交信息带 `[skip ci]` 的推送 GitHub 根本不启动工作流。现在下一次推送会把它并进来判(见上);问不到 GitHub 时退回旧行为并打 warning。
+  更正(0.20.3):「判过」= 本分支的 push 运行里 fingerprint job 的比对步骤跑到了(绿或红);同一提交上别的运行、还在跑的、比对之前就挂的都不算。
+  问不到 GitHub 时不再退回旧行为:main 上报错,分支上从与 main 的合并基准整支重判。squash 合并会丢掉提交标题里的标记,合并用 merge commit(ROADMAP P2 #4)。
