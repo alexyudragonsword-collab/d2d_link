@@ -5,7 +5,7 @@ summary: "收端自己的机制怎么建:前端带宽对数据边沿、噪声在
 tags: [receiver, front-end, noise, ctle, training]
 contains: [decision, lesson]
 created: "2026-10-13"
-updated: "2027-01-01"
+updated: "2027-01-02"
 related: [engines.md, forwarded-clock.md, architecture-invariants.md]
 authoring_mode: ai_generated
 ---
@@ -92,12 +92,19 @@ CTLE 的噪声代价(35 mm,前端 32 GHz):
 ## 决策记录
 
 - **bundled 配置的前端是 32 GHz 一阶极点(2 × Nyquist)、噪声 3 mV 留在采样点**(0.20.0,用户 2027-01-01 定)。
-  前端带宽没有规范数字,也没找到公开实测值,所以它是估计:`model_presets.yaml` 的 `rx_bw_over_nyquist` = 2.0(`source: model`),五个配置写同一个数(`tests/test_spec_sources.py` 守着)。
+  前端带宽没有规范数字,也没找到公开实测值,所以它是估计:`model_presets.yaml` 的 `rx_bw_hz` = 32 GHz(`source: model`;0.20.1 前写成 `rx_bw_over_nyquist` = 2.0),五个配置写同一个数(`tests/test_spec_sources.py` 守着)。
   `budget_report --sensitivity` 把它当一行 ±20 % 的估计(25.6 / 38.4 GHz,不翻任何配置);配置写了别的带宽时那一行的来源是 config,不写时是单侧的「flat」行。
   离翻转带宽(上文:10–15 GHz)一倍以上,所以结论不是压着这个估计走的;它的代价是每个配置 0.01–0.03 UI 的眼宽(x5 0.050,因为串扰,见 `crosstalk.md`)和 10 mm 的模型 reach(50 → 40 mm)。
   **更正**:此前这一条是「bundled 配置仍用平坦前端 —— 编一个进基线会让所有结论随一个猜测走,等用户给带宽再改」。用户给了;而平坦前端本身也是一个猜测,并且是最乐观的那个。
 - **前端带宽不随速率缩放**(0.20.0):配置里写的是绝对值 32 GHz,`with_data_rate` 降速时不动它(示例 07 的 4–24 GT/s 各点都是 32 GHz)。前端是 pad、ESD 和输入放大器,是硬件;
-  同一个 die 跑慢了带宽不会变窄。预设按倍数写(2 × f_N)只是说明 32 GHz 是怎么来的;降速后的配置与预设不再相等,敏感性那一行的来源就成了 config。
+  同一个 die 跑慢了带宽不会变窄。**更正(0.20.1,第十次体检)**:此前这里写「预设按倍数写(2 × f_N)只是说明 32 GHz 是怎么来的;降速后的配置与预设不再相等,敏感性那一行的来源就成了 config」——
+  这与上面的决定自相矛盾:同一个 32 GHz 在 16 GT/s 下读成 config,平坦配置那一行的设计侧还跟着速率缩(4 GT/s 时 4 GHz)。现在预设就是绝对值 32 GHz,
+  任何速率下等于它都标 model,平坦行的设计侧也是它(`report.front_end_estimate_hz`;`tests/test_front_end.py::test_changing_the_rate_leaves_the_front_end`)。
+  一个后果:直接改 `data_rate_gtps` 而不动 `sim.osr`(不走 `with_data_rate`)时,低于 8 GT/s 会被 `rx.bw_hz <= osr·f_N/4` 拒绝(4 GT/s 上限 16 GHz),报错里写了怎么办。
+- **前端路径由谁守着**(0.20.1):`tests/test_front_end.py` —— bundled x1 与耦合 x5 带着前端过两个引擎(x1 54 误码、比 0.78;x5 每 lane 131–169 误码、0.86–1.08),
+  时域引擎量到的采样点串扰对统计引擎的 `xtalk_rms_v`(x5 最差 lane 4.886 对 4.871 mV),「极点乘在每个到达接收端的脉冲上」(直通、FEXT、NEXT、Touchstone 串扰、串 CTLE,频谱恒等式),
+  平坦行的设计侧真的重跑(+0.205 → +0.159),报告与 GUI 的 Receiver 一行写明 bundled 带宽是估计。指纹有四个前端合成用例(24 / 20 GHz、CTLE、输入端噪声、NEXT、Touchstone)。
+  0.20.0 时这条路径只靠 bundled 配置的判定值守着:五种改坏它的变异能过整个套件,一组合并的变异指纹 4484 个值逐位不变。
 - 输入噪声的参考带宽取 f_N(理想积分接收机的噪声带宽),不取前端自己的带宽(循环)也不取网格 f_max(仿真参数泄入物理)。
 - 积分到无穷(物理),不到网格 f_max:时域少 3 % 方差是时域引擎的带限近似,与脉冲本身的带限同源,记在 extras 里不修。
 - 随机占空比误差(方案里的 `dcd_sigma_ui`)不加:与白抖动不可区分(段 3 已决定);固定 DCD 已有两个字段。
